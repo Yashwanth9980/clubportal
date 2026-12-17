@@ -1,0 +1,5 @@
+# Add these lines with:  crontab -e    (change /opt/clubportal to your folder)
+# Daily email reminders at 8:45 AM
+45 8 * * *  cd /opt/clubportal && docker compose exec -T web python manage.py send_reminders >> data/reminders.log 2>&1
+# Nightly backup at 1:30 AM
+30 1 * * *  cd /opt/clubportal && ./deploy/backup.sh >> data/backup.log 2>&1

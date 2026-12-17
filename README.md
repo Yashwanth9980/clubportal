@@ -1,0 +1,245 @@
+# Club Event Portal
+
+A free, open-source web application for running club events:
+
+1. **Club proposes** an event (short form).
+2. **Student Welfare Office approves**, rejects, or requests changes.
+3. The event happens.
+4. **Club uploads the report** (attendance, photos, bills, outcomes).
+5. **Office verifies** the report. The event is closed and archived permanently.
+
+It works in any browser (Windows, Mac, Linux, Android, iPhone) and can be installed on phones like an app.
+There are no licence fees: everything used here is open-source.
+
+---
+
+## Contents
+1. [What it does](#1-what-it-does)
+2. [Try it on your laptop (10 minutes)](#2-try-it-on-your-laptop-10-minutes)
+3. [Install on the server PC](#3-install-on-the-server-pc)
+4. [First-time setup inside the portal](#4-first-time-setup-inside-the-portal)
+5. [Put it on the internet (free HTTPS)](#5-put-it-on-the-internet-free-https)
+6. [Daily reminders and nightly backups](#6-daily-reminders-and-nightly-backups)
+7. [Installing on phones](#7-installing-on-phones)
+8. [Changing the rules](#8-changing-the-rules)
+9. [Everyday admin tasks](#9-everyday-admin-tasks)
+10. [Troubleshooting](#10-troubleshooting)
+
+---
+
+## 1. What it does
+
+| Who | Can do |
+|---|---|
+| **Club office bearers** (President, Vice President, Secretary, Treasurer) and **faculty coordinators** | Create, edit and submit proposals; upload reports and photos; see their club's history |
+| **Club members** | See their club and all approved events |
+| **Student Welfare Office** | Approve / reject / request changes; verify reports; see everything; download CSV; print the annual report |
+| **Management (view only)** | Dashboards, all events, annual report, CSV, with no buttons to change anything |
+| **Administrator** | Manage clubs, users, venues and academic years in the Admin screen |
+
+**Built-in rules** (all adjustable, see section 8):
+- A proposal must be submitted **10 days** before the event.
+- The report is due **7 days** after the event.
+- **A club with an overdue report cannot submit new proposals.**
+- The office is reminded when a proposal waits more than **3 days**.
+- **Venue clashes** are flagged automatically.
+- Every action is recorded permanently in the event's history: who did it, when, and their comment.
+
+**What is stored:** proposals, decisions with reasons, reports, attendance sheets, bills, photos (compressed automatically), and the full history of every event, organised by academic year and club. Uploaded files are private: only logged-in users with permission can open them.
+
+---
+
+## 2. Try it on your laptop (10 minutes)
+
+Works on Windows, Mac or Linux. You need **Python 3.10 or newer** (free, from python.org; on Windows, tick "Add Python to PATH" while installing).
+
+Open a terminal (Windows: *Command Prompt*) inside this folder and run:
+
+```bash
+python -m venv venv
+# Windows:
+venv\Scripts\activate
+# Mac / Linux:
+source venv/bin/activate
+
+pip install -r requirements.txt
+set DEBUG=1            # Windows
+export DEBUG=1         # Mac / Linux
+python manage.py migrate
+python manage.py seed_demo
+python manage.py runserver
+```
+
+Open **http://127.0.0.1:8000** and log in with any of these (password `demo12345`):
+
+| Username | Sees the portal as |
+|---|---|
+| `office` | Student Welfare Office |
+| `viewer` | Management (view only) |
+| `ai_president` | A club president |
+| `robotics_president` | A club with an overdue report (blocked) |
+| `ai_member1` | An ordinary member |
+
+The demo data is only for trying it out. The real server starts empty.
+
+---
+
+## 3. Install on the server PC
+
+**Hardware:** any desktop with **8 GB RAM and an SSD**, kept on 24/7 (ideally on a UPS).
+**Software:** **Ubuntu 24.04 LTS** (free). All commands below run in the Ubuntu terminal.
+
+### 3.1 Install Docker (free)
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER
+```
+Log out and log in again once.
+
+### 3.2 Copy the portal and configure it
+Copy this whole folder to the server, for example to `/opt/clubportal`, then:
+```bash
+cd /opt/clubportal
+cp .env.example .env
+python3 -c "import secrets; print(secrets.token_urlsafe(50))"   # copy the output
+nano .env
+```
+In `.env`, change:
+- `SECRET_KEY` to the random text you just generated
+- `POSTGRES_PASSWORD` to any long password
+- Option A: replace `192.168.1.50` with **this PC's IP address** (find it with `hostname -I`)
+- `SITE_NAME` / `OFFICE_NAME` to the names you want shown
+
+Save with `Ctrl+O`, `Enter`, `Ctrl+X`.
+
+### 3.3 Start it
+```bash
+docker compose up -d --build
+docker compose exec web python manage.py createsuperuser
+```
+The second command creates **your administrator login**.
+
+Open `http://<server-IP>` from any computer on the campus network. It restarts automatically after power cuts and reboots.
+
+---
+
+## 4. First-time setup inside the portal
+
+Log in as the administrator and open **Admin** (top menu):
+
+1. **Academic years**: check the dates of the current year (created automatically, July to June).
+2. **Venues**: add halls, labs and grounds (needed for clash detection).
+3. **Clubs and users**: the fastest way is the CSV import below. You can also add them by hand in Admin.
+
+### Import all clubs and users at once
+Fill in `members_template.csv` (open it in Excel and save as CSV). Roles:
+
+| role | Meaning |
+|---|---|
+| `president`, `vice_president`, `secretary`, `treasurer` | Office bearers (can propose and report) |
+| `member` | Ordinary member |
+| `coordinator` | Faculty coordinator of that club (can propose and report) |
+| `office` | Student Welfare Office staff (leave `club` empty) |
+| `viewer` | Management, read-only (leave `club` empty) |
+
+Then:
+```bash
+docker compose exec -T web python manage.py import_members /dev/stdin --dry-run < members.csv   # check first
+docker compose exec -T web python manage.py import_members /dev/stdin < members.csv
+```
+New accounts get random passwords, which are printed on screen. Share them privately and ask users to change theirs (top menu: **Password**).
+
+**New year handover:** when office bearers change, import the new list (new memberships are tied to the current academic year). Then untick *Is active* on the old memberships in Admin → Memberships.
+
+---
+
+## 5. Put it on the internet (free HTTPS)
+
+To let people use the portal from home or on mobile data, ask the IT team:
+
+> Please create a DNS **A record** `clubs.<our-domain>` pointing to our public IP, and forward **ports 80 and 443** to the server PC `<server-IP>`.
+
+Then in `.env`, comment out Option A and fill in **Option B** with that address, and run:
+```bash
+docker compose up -d
+```
+Caddy (included) gets a free HTTPS certificate from Let's Encrypt automatically and renews it.
+
+---
+
+## 6. Daily reminders and nightly backups
+
+**Email (free):** fill in the `EMAIL_...` lines in `.env` using an existing institutional email account. For Google Workspace or Gmail, create an *App password* for that account. Then run `docker compose up -d`. Emails go out on every status change.
+
+**Schedule reminders and backups:** run `crontab -e` and paste the two lines from `deploy/cron.example` (change the folder path if needed).
+- Reminders at 8:45 AM: clubs with reports due or overdue, plus a daily summary for the office.
+- Backup at 1:30 AM: database and all files go to `backups/`, and the last 30 days are kept.
+
+**Keep a second copy** on another disk or a USB drive:
+```bash
+BACKUP_COPY_TO=/media/usb ./deploy/backup.sh
+```
+**Restore** (replaces current data):
+```bash
+./deploy/restore.sh backups/2027-01-15_0130
+```
+
+---
+
+## 7. Installing on phones
+
+Once the portal is on HTTPS (section 5):
+- **Android (Chrome):** open the link, then tap **Install** on the banner, or use menu ⋮ → **Install app** / **Add to Home screen**.
+- **iPhone (Safari):** Share → **Add to Home Screen**.
+
+It opens full-screen with its own icon. Phones only offer the install option on HTTPS. On plain campus HTTP, people simply use the browser.
+
+---
+
+## 8. Changing the rules
+
+Edit these lines in `.env`, then run `docker compose up -d`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `MIN_LEAD_DAYS` | 10 | Days before the event a proposal must be submitted (0 = no limit) |
+| `REPORT_DUE_DAYS` | 7 | Days after the event to upload the report |
+| `DECISION_DAYS` | 3 | Office target for decisions (used for reminders) |
+| `BLOCK_ON_OVERDUE_REPORT` | true | Block new proposals while a report is overdue |
+| `MIN_REPORT_PHOTOS` / `MAX_REPORT_PHOTOS` | 3 / 12 | Photo limits per report |
+| `MAX_UPLOAD_MB` | 15 | Maximum size of one uploaded file |
+
+---
+
+## 9. Everyday admin tasks
+
+| Task | How |
+|---|---|
+| Give someone Student Welfare Office access | Admin → Users → select user → Groups: *Student Welfare Office* (and tick *Staff status* if they need the Admin screen) |
+| Reset a forgotten password | Admin → Users → select user → password section → set a new password |
+| Add a venue | Admin → Venues → Add |
+| Start a new academic year | Admin → Academic years → Add, tick *Is current* |
+| Export everything for accreditation or audit | Events page → **Download Excel (CSV)**; Reports page → **Print / Save PDF** |
+| Update the portal software | Replace the code files (keep `.env` and `data/`), then `docker compose up -d --build` |
+| See logs | `docker compose logs -f web` |
+
+**Where data lives:** `data/postgres` (database), `data/media` (uploaded files, organised as `year/club/event-N/`), and `backups/`.
+
+---
+
+## 10. Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "Bad Request (400)" | The address you typed is not in `ALLOWED_HOSTS` in `.env` |
+| "CSRF verification failed" on login | Add the exact address (with `http://` or `https://`) to `CSRF_TRUSTED_ORIGINS` |
+| Login keeps returning to the login page on plain HTTP | Set `SECURE_COOKIES=false` (only for campus HTTP; use `true` with HTTPS) |
+| Site not reachable from other PCs | Check the server IP, and that the firewall allows port 80: `sudo ufw allow 80,443/tcp` |
+| Emails not arriving | Check the `EMAIL_...` settings; see `docker compose logs web` for "Could not send email" |
+
+After any `.env` change, run `docker compose up -d`.
+
+---
+
+**Technology (all open-source):** Python · Django 5.2 LTS · PostgreSQL 16 · Caddy · Docker · Pillow.
+**Run the automated tests:** `DEBUG=1 python manage.py test events`

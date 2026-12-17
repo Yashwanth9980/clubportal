@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{% if creating %}New proposal{% else %}Edit proposal{% endif %} · {{ PORTAL.SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% if creating %}New event proposal{% else %}Edit: {{ event.title }}{% endif %}</h1>
+    <span class="muted">Fill in the details briefly. You can save a draft and submit later.</span>
+  </div>
+  {% if event %}<a class="btn secondary" href="{{ event.get_absolute_url }}">Back to event</a>{% endif %}
+</div>
+{% if event.status == "changes_requested" and event.office_remarks %}
+<div class="alert warning"><strong>Changes requested by the {{ PORTAL.OFFICE_NAME }}:</strong><br>{{ event.office_remarks|linebreaksbr }}</div>
+{% endif %}
+<div class="alert info">
+  Proposals must reach the {{ PORTAL.OFFICE_NAME }} at least <strong>{{ rules.MIN_LEAD_DAYS }} days</strong> before the event.
+  After the event, the report is due within <strong>{{ rules.REPORT_DUE_DAYS }} days</strong>.
+</div>
+{% if form.non_field_errors %}<div class="alert error">{{ form.non_field_errors }}</div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+  <h2>Event</h2>
+  <div class="form-grid">
+    {% with field=form.club %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.event_type %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.title full=True %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.start %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.end %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.venue %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.venue_other %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.audience %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.expected_participants %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.description full=True %}{% include "events/_field.html" %}{% endwith %}
+  </div>
+  <h2 style="margin-top:1.5rem">Resources and budget</h2>
+  <div class="form-grid">
+    {% with field=form.resource_person full=True %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.estimated_budget %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.budget_source %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.requirements full=True %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.attachment full=True %}{% include "events/_field.html" %}{% endwith %}
+  </div>
+  <div class="btn-row" style="margin-top:1.5rem">
+    <button class="btn" name="submit" value="1">Save and submit for approval</button>
+    <button class="btn secondary" name="save" value="1">Save as draft</button>
+  </div>
+</form>
+{% endblock %}

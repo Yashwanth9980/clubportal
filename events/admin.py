@@ -1,0 +1,96 @@
+from django.contrib import admin
+
+from .models import AcademicYear, ActivityLog, Club, Event, EventReport, Membership, ReportPhoto, Venue
+
+
+@admin.register(AcademicYear)
+class AcademicYearAdmin(admin.ModelAdmin):
+    list_display = ("name", "start_date", "end_date", "is_current")
+    list_editable = ("is_current",)
+
+
+@admin.register(Venue)
+class VenueAdmin(admin.ModelAdmin):
+    list_display = ("name", "capacity", "is_active")
+    list_editable = ("is_active",)
+    search_fields = ("name",)
+
+
+class MembershipInline(admin.TabularInline):
+    model = Membership
+    extra = 1
+    autocomplete_fields = ("user",)
+    fields = ("user", "role", "academic_year", "is_active")
+
+
+@admin.register(Club)
+class ClubAdmin(admin.ModelAdmin):
+    list_display = ("name", "short_name", "category", "is_active")
+    list_filter = ("category", "is_active")
+    search_fields = ("name", "short_name")
+    filter_horizontal = ("faculty_coordinators",)
+    inlines = [MembershipInline]
+
+
+@admin.register(Membership)
+class MembershipAdmin(admin.ModelAdmin):
+    list_display = ("user", "club", "role", "academic_year", "is_active")
+    list_filter = ("club", "role", "academic_year", "is_active")
+    search_fields = ("user__username", "user__first_name", "user__last_name", "user__email", "club__name")
+    autocomplete_fields = ("user", "club")
+
+
+class ActivityInline(admin.TabularInline):
+    model = ActivityLog
+    extra = 0
+    can_delete = False
+    readonly_fields = ("created_at", "actor", "action", "from_status", "to_status", "comment")
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Event)
+class EventAdmin(admin.ModelAdmin):
+    list_display = ("title", "club", "start", "venue", "status", "academic_year")
+    list_filter = ("status", "club", "academic_year", "event_type")
+    search_fields = ("title", "description", "resource_person")
+    date_hierarchy = "start"
+    readonly_fields = ("created_by", "submitted_at", "decided_by", "decided_at", "created_at", "updated_at")
+    inlines = [ActivityInline]
+
+    def has_delete_permission(self, request, obj=None):
+        # Keep the permanent record: only drafts may be deleted.
+        if obj is None:
+            return False
+        return obj.status == Event.Status.DRAFT and super().has_delete_permission(request, obj)
+
+
+class PhotoInline(admin.TabularInline):
+    model = ReportPhoto
+    extra = 0
+
+
+@admin.register(EventReport)
+class EventReportAdmin(admin.ModelAdmin):
+    list_display = ("event", "held_on", "actual_participants", "submitted_at", "verified_at")
+    search_fields = ("event__title",)
+    inlines = [PhotoInline]
+
+
+@admin.register(ActivityLog)
+class ActivityLogAdmin(admin.ModelAdmin):
+    """The audit trail is read-only, even for administrators."""
+
+    list_display = ("created_at", "event", "actor", "action", "to_status")
+    list_filter = ("action",)
+    search_fields = ("event__title", "comment", "actor__username")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

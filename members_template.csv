@@ -1,0 +1,8 @@
+club,role,username,first_name,last_name,email,password
+,office,swo.admin,Welfare,Office,welfare@yourcollege.edu.in,
+,viewer,principal,Principal,,principal@yourcollege.edu.in,
+AI Club,coordinator,ai.faculty,Faculty,Name,faculty@yourcollege.edu.in,
+AI Club,president,ai.president,Student,Name,student1@yourcollege.edu.in,
+AI Club,secretary,ai.secretary,Student,Name,student2@yourcollege.edu.in,
+AI Club,member,ai.member1,Student,Name,student3@yourcollege.edu.in,
+Code Club,president,code.president,Student,Name,student4@yourcollege.edu.in,

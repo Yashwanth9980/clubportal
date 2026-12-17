@@ -1,0 +1,15 @@
+{% load static %}{
+  "name": "{{ rules.SITE_NAME|escapejs }}",
+  "short_name": "{{ rules.SHORT_NAME|escapejs }}",
+  "description": "Club event proposals, approvals and reports",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f6fa",
+  "theme_color": "#2b2e8c",
+  "icons": [
+    {"src": "{% static 'icons/icon-192.png' %}", "sizes": "192x192", "type": "image/png"},
+    {"src": "{% static 'icons/icon-512.png' %}", "sizes": "512x512", "type": "image/png"},
+    {"src": "{% static 'icons/icon-maskable-512.png' %}", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

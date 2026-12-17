@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ club.name }} · {{ PORTAL.SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><span class="chip">{{ club.get_category_display }}</span><h1 style="margin-top:.3rem">{{ club.name }}</h1>{% if club.description %}<span class="muted">{{ club.description }}</span>{% endif %}</div>
+</div>
+{% if overdue %}<div class="alert error"><strong>Overdue report{{ overdue|pluralize }}:</strong> {% for e in overdue %}<a href="{{ e.get_absolute_url }}">{{ e.title }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+<div class="grid grid-2">
+  <section class="card">
+    <h2>Events</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Event</th><th>Date</th><th>Status</th></tr></thead>
+      <tbody>{% for e in events %}<tr><td><a href="{{ e.get_absolute_url }}">{{ e.title }}</a></td><td style="white-space:nowrap">{{ e.start|date:"d M Y" }}</td><td>{% include "events/_status.html" %}</td></tr>
+      {% empty %}<tr><td colspan="3" class="empty">No events yet.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </section>
+  <div>
+    <section class="card">
+      <h2>Office bearers</h2>
+      <ul class="list">{% for m in bearers %}<li><div><span class="title">{{ m.user.get_full_name|default:m.user.username }}</span><div class="meta">{{ m.get_role_display }}</div></div></li>{% empty %}<li class="empty">Not assigned yet.</li>{% endfor %}</ul>
+    </section>
+    <section class="card">
+      <h2>Faculty coordinator{{ coordinators|length|pluralize }}</h2>
+      <ul class="list">{% for u in coordinators %}<li><span class="title">{{ u.get_full_name|default:u.username }}</span></li>{% empty %}<li class="empty">Not assigned yet.</li>{% endfor %}</ul>
+      <p class="muted" style="margin-top:.8rem">{{ member_count }} active member{{ member_count|pluralize }}</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

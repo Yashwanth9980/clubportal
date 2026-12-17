@@ -1,0 +1,10 @@
+# SITE_ADDRESS comes from .env
+#   :80                         -> plain HTTP on the campus network (no domain yet)
+#   clubs.yourcollege.edu.in    -> automatic free HTTPS certificate from Let's Encrypt
+{$SITE_ADDRESS} {
+	encode gzip
+	request_body {
+		max_size 80MB
+	}
+	reverse_proxy web:8000
+}

@@ -1,0 +1,6 @@
+# All open-source. Django 5.2 is a Long-Term-Support release (security fixes until April 2028).
+Django>=5.2,<5.3
+Pillow>=11.0
+whitenoise>=6.7
+gunicorn>=23.0
+psycopg[binary]>=3.2

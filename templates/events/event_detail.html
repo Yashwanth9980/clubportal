@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}{{ event.title }} · {{ PORTAL.SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="btn-row" style="margin-bottom:.35rem"><span class="chip">{{ event.club.name }}</span>{% with e=event %}<span class="status-big">{% include "events/_status.html" %}</span>{% endwith %}</div>
+    <h1>{{ event.title }}</h1>
+    <span class="muted">{{ event.get_event_type_display }} · {{ event.start|date:"l, d F Y" }}</span>
+  </div>
+  <div class="btn-row">
+    {% if can_edit %}<a class="btn secondary" href="{% url 'event_edit' event.pk %}">Edit proposal</a>{% endif %}
+    {% if can_edit_report %}<a class="btn" href="{% url 'report_edit' event.pk %}">{% if report %}Edit report{% else %}Upload report{% endif %}</a>{% endif %}
+  </div>
+</div>
+
+{% if event.office_remarks and event.status in "changes_requested rejected report_returned cancelled" %}
+<div class="alert {% if event.status == 'rejected' or event.status == 'cancelled' %}error{% else %}warning{% endif %}">
+  <strong>Remarks from the {{ PORTAL.OFFICE_NAME }}:</strong><br>{{ event.office_remarks|linebreaksbr }}
+</div>
+{% endif %}
+{% if event.awaiting_report and can_edit_report %}
+<div class="alert {% if event.report_overdue %}error{% else %}warning{% endif %}">
+  {% if event.report_overdue %}The report was due on <strong>{{ event.report_due_at|date:"d M Y" }}</strong>. New proposals from this club are blocked until it is submitted.
+  {% else %}The event is over. Please upload the report by <strong>{{ event.report_due_at|date:"d M Y" }}</strong>.{% endif %}
+</div>
+{% endif %}
+{% if submit_problems and can_edit %}
+<div class="alert warning"><strong>Before you can submit:</strong><ul>{% for p in submit_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+{% endif %}
+{% if clashes %}
+<div class="alert error"><strong>Venue clash:</strong> {{ event.venue_label }} is also requested for
+  {% for c in clashes %}<a href="{{ c.get_absolute_url }}">{{ c.title }}</a> ({{ c.club.display_name }}, {{ c.start|date:"h:i A" }}–{{ c.end|date:"h:i A" }}, {{ c.get_status_display|lower }}){% if not forloop.last %}; {% endif %}{% endfor %}.
+</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <div>
+    <section class="card">
+      <h2>Proposal</h2>
+      <dl class="kv">
+        <dt>When</dt><dd>{{ event.start|date:"D, d M Y, h:i A" }} – {% if event.start|date:"Ymd" == event.end|date:"Ymd" %}{{ event.end|date:"h:i A" }}{% else %}{{ event.end|date:"D, d M Y, h:i A" }}{% endif %}</dd>
+        <dt>Venue</dt><dd>{{ event.venue_label }}</dd>
+        <dt>Audience</dt><dd>{{ event.get_audience_display }}</dd>
+        <dt>Expected participants</dt><dd>{{ event.expected_participants }}</dd>
+        {% if event.resource_person %}<dt>Resource person</dt><dd>{{ event.resource_person }}</dd>{% endif %}
+        <dt>Estimated budget</dt><dd>₹{{ event.estimated_budget|floatformat:"0g" }}{% if event.budget_source %} · {{ event.budget_source }}{% endif %}</dd>
+        {% if event.requirements %}<dt>Requirements</dt><dd class="prose">{{ event.requirements }}</dd>{% endif %}
+        {% if event.attachment %}<dt>Attachment</dt><dd><a href="{% url 'protected_file' event.attachment.name %}" target="_blank" rel="noopener">Open file</a></dd>{% endif %}
+        <dt>Description</dt><dd class="prose">{{ event.description }}</dd>
+        <dt>Submitted by</dt><dd>{{ event.created_by.get_full_name|default:event.created_by.username|default:"—" }}</dd>
+      </dl>
+    </section>
+
+    {% if report %}
+    <section class="card">
+      <div class="card-head"><h2>Event report</h2>{% if report.verified_at %}<span class="badge done">Verified {{ report.verified_at|date:"d M Y" }}</span>{% elif report.submitted_at %}<span class="badge info">Submitted {{ report.submitted_at|date:"d M Y" }}</span>{% else %}<span class="badge neutral">Draft</span>{% endif %}</div>
+      <dl class="kv">
+        <dt>Held on</dt><dd>{{ report.held_on|date:"d M Y" }}</dd>
+        <dt>Participants</dt><dd>{{ report.actual_participants }}{% if report.external_participants %} ({{ report.external_participants }} from outside){% endif %}</dd>
+        <dt>Expenditure</dt><dd>₹{{ report.actual_expenditure|floatformat:"0g" }}</dd>
+        <dt>Summary</dt><dd class="prose">{{ report.summary }}</dd>
+        <dt>Outcomes</dt><dd class="prose">{{ report.outcomes }}</dd>
+        {% if report.feedback %}<dt>Feedback</dt><dd class="prose">{{ report.feedback }}</dd>{% endif %}
+        {% if can_see_private %}
+        <dt>Attendance</dt><dd>{% if report.attendance_file %}<a href="{% url 'protected_file' report.attendance_file.name %}" target="_blank" rel="noopener">Open attendance sheet</a>{% else %}—{% endif %}</dd>
+        <dt>Bills</dt><dd>{% if report.bills_file %}<a href="{% url 'protected_file' report.bills_file.name %}" target="_blank" rel="noopener">Open bills</a>{% else %}—{% endif %}</dd>
+        {% endif %}
+        {% if report.social_link_list %}<dt>Social media</dt><dd>{% for l in report.social_link_list %}<a href="{{ l }}" target="_blank" rel="noopener">{{ l|truncatechars:50 }}</a><br>{% endfor %}</dd>{% endif %}
+      </dl>
+      {% if photos %}
+      <h3 style="margin-top:1rem">Photos</h3>
+      <div class="photos">{% for p in photos %}<figure><a href="{% url 'protected_file' p.image.name %}" target="_blank" rel="noopener"><img src="{% url 'protected_file' p.image.name %}" alt="Event photo {{ forloop.counter }}" loading="lazy"></a></figure>{% endfor %}</div>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+
+  <div>
+    {% if actions %}
+    <section class="card action-box">
+      <h2>{% if is_office %}Your decision{% else %}Actions{% endif %}</h2>
+      {% if report_problems and not is_office %}<div class="alert warning" style="font-size:.85rem"><ul>{% for p in report_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+      <form method="post" action="{% url 'event_action' event.pk actions.0.key %}" id="action-form">{% csrf_token %}
+        <label class="muted" style="font-size:.85rem" for="action-comment">Comment{% if comment_needed %} · required for {{ comment_needed }}{% endif %}</label>
+        <textarea name="comment" id="action-comment" rows="3" placeholder="{% if is_office %}Note to the club{% else %}Optional note{% endif %}"></textarea>
+        {% for a in actions %}
+        <button class="btn {{ a.style }}" style="width:100%;margin-bottom:.5rem" formaction="{% url 'event_action' event.pk a.key %}"
+          data-needs-comment="{{ a.needs_comment|yesno:'1,' }}" {% if a.confirm %}data-confirm="{{ a.confirm }}"{% endif %}>{{ a.label }}</button>
+        {% endfor %}
+        <p class="errors" id="action-error" style="color:var(--bad);font-size:.85rem;margin:.3rem 0 0;display:none">Please write a reason in the comment box first.</p>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if same_day %}
+    <section class="card">
+      <h2>Other events that day</h2>
+      <ul class="list">{% for o in same_day %}<li><div><a class="title" href="{{ o.get_absolute_url }}">{{ o.title }}</a><div class="meta">{{ o.club.display_name }} · {{ o.start|date:"h:i A" }} · {{ o.venue_label }}</div></div>{% with e=o %}{% include "events/_status.html" %}{% endwith %}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <h2>History</h2>
+      <ul class="timeline">
+        {% for a in activity %}
+        <li><strong>{{ a.action }}</strong>{% if a.to_status != a.from_status %} → {{ a.to_status_label }}{% endif %}
+          <div class="when">{{ a.actor.get_full_name|default:a.actor.username|default:"System" }} · {{ a.created_at|date:"d M Y, h:i A" }}</div>
+          {% if a.comment %}<div class="comment">{{ a.comment }}</div>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var f = document.getElementById("action-form");
+  if (!f) return;
+  var box = document.getElementById("action-comment"), err = document.getElementById("action-error");
+  box.addEventListener("input", function () { err.style.display = "none"; });
+  f.querySelectorAll("button").forEach(function (b) {
+    b.addEventListener("click", function (e) {
+      if (b.dataset.needsComment && !box.value.trim()) { e.preventDefault(); err.style.display = "block"; box.focus(); return; }
+      if (b.dataset.confirm && !confirm(b.dataset.confirm)) { e.preventDefault(); }
+    });
+  });
+})();
+</script>
+{% endblock %}

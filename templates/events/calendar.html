@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Calendar · {{ PORTAL.SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ month|date:"F Y" }}</h1><span class="muted">Approved club events{% if nav_is_office %} · dashed = awaiting your approval{% endif %}</span></div>
+  <div class="btn-row">
+    <a class="btn secondary small" href="?m={{ prev|date:'Y-n' }}">&larr; {{ prev|date:"M" }}</a>
+    <a class="btn secondary small" href="{% url 'calendar' %}">Today</a>
+    <a class="btn secondary small" href="?m={{ next|date:'Y-n' }}">{{ next|date:"M" }} &rarr;</a>
+  </div>
+</div>
+<div class="cal">
+  {% for d in weekdays %}<div class="dow">{{ d }}</div>{% endfor %}
+  {% for week in grid %}{% for day in week %}
+  <div class="day{% if not day.in_month %} out{% endif %}{% if day.today %} today{% endif %}">
+    <span class="dnum">{{ day.date.day }}</span>
+    {% for e in day.events %}<a class="ev {{ e.status }}" href="{{ e.get_absolute_url }}" title="{{ e.title }} · {{ e.club.name }} · {{ e.venue_label }}">{{ e.start|date:"H:i" }} {{ e.club.display_name }}: {{ e.title }}</a>{% endfor %}
+  </div>
+  {% endfor %}{% endfor %}
+</div>
+<div class="card cal-list">
+  <ul class="list">
+    {% for e in month_events %}
+    <li><div><a class="title" href="{{ e.get_absolute_url }}">{{ e.title }}</a><div class="meta">{{ e.start|date:"D d M, h:i A" }} · {{ e.club.display_name }} · {{ e.venue_label }}</div></div>{% include "events/_status.html" %}</li>
+    {% empty %}<li class="empty">No events this month.</li>{% endfor %}
+  </ul>
+</div>
+{% endblock %}

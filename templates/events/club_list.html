@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Clubs · {{ PORTAL.SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Clubs</h1><span class="muted">{{ clubs|length }} active clubs{% if year %} · counts for {{ year }}{% endif %}</span></div></div>
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Club</th><th>Type</th><th class="num">Proposed</th><th class="num">Approved</th><th class="num">Completed</th><th class="num">Participants</th></tr></thead>
+    <tbody>
+      {% for c in clubs %}
+      <tr><td><a href="{{ c.get_absolute_url }}"><strong>{{ c.name }}</strong></a></td><td>{{ c.get_category_display }}</td>
+        <td class="num">{{ c.n_proposed }}</td><td class="num">{{ c.n_approved }}</td><td class="num">{{ c.n_closed }}</td><td class="num">{{ c.n_participants|default:"0" }}</td></tr>
+      {% empty %}<tr><td colspan="6" class="empty">No clubs yet. Add them in Admin or import a CSV.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

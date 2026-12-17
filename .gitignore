@@ -1,0 +1,13 @@
+# secrets and live data - never commit
+.env
+data/
+backups/
+# real member lists contain names, emails and passwords
+*.csv
+!members_template.csv
+# local Python environment and build output
+venv/
+.venv/
+staticfiles/
+__pycache__/
+*.pyc

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Events · {{ PORTAL.SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Events</h1><span class="muted">{{ page.paginator.count }} event{{ page.paginator.count|pluralize }}</span></div>
+  <div class="btn-row">
+    {% if nav_sees_all %}<a class="btn secondary" href="?{{ params }}{% if params %}&{% endif %}export=csv">Download Excel (CSV)</a>{% endif %}
+    {% if nav_can_propose %}<a class="btn" href="{% url 'event_create' %}">+ New proposal</a>{% endif %}
+  </div>
+</div>
+<form class="card filters" method="get" style="margin-bottom:1rem">
+  {% for field in form %}<div class="field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endfor %}
+  <div class="btn-row"><button class="btn">Filter</button><a href="{% url 'event_list' %}" class="btn secondary">Clear</a></div>
+</form>
+<div class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>Event</th><th>Club</th><th>Date</th><th>Venue</th><th>Status</th></tr></thead>
+    <tbody>
+      {% for e in page %}
+      <tr>
+        <td><a href="{{ e.get_absolute_url }}"><strong>{{ e.title }}</strong></a><br><small>{{ e.get_event_type_display }}</small></td>
+        <td>{{ e.club.display_name }}</td>
+        <td style="white-space:nowrap">{{ e.start|date:"d M Y" }}<br><small>{{ e.start|date:"h:i A" }}</small></td>
+        <td>{{ e.venue_label }}</td>
+        <td>{% include "events/_status.html" %}</td>
+      </tr>
+      {% empty %}<tr><td colspan="5" class="empty">No events match these filters.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% if page.has_other_pages %}
+  <div class="btn-row" style="margin-top:1rem;justify-content:center">
+    {% if page.has_previous %}<a class="btn small secondary" href="?{{ params }}&page={{ page.previous_page_number }}">&larr; Previous</a>{% endif %}
+    <span class="muted">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a class="btn small secondary" href="?{{ params }}&page={{ page.next_page_number }}">Next &rarr;</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

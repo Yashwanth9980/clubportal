@@ -1,0 +1,60 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ PORTAL.SITE_NAME }}{% endblock %}</title>
+  <meta name="theme-color" content="#2b2e8c">
+  <link rel="manifest" href="{% url 'manifest' %}">
+  <link rel="icon" href="{% static 'icons/icon-192.png' %}">
+  <link rel="apple-touch-icon" href="{% static 'icons/icon-192.png' %}">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+{% block body %}
+<header class="topbar" id="topbar">
+  <div class="inner">
+    <a class="brand" href="{% url 'dashboard' %}"><span class="logo">C</span>{{ PORTAL.SITE_NAME }}</a>
+    <button class="menu-toggle" aria-label="Menu" onclick="document.getElementById('topbar').classList.toggle('open')">&#9776;</button>
+    <nav class="nav">
+      {% with u=request.resolver_match.url_name %}
+      <a href="{% url 'dashboard' %}" class="{% if u == 'dashboard' %}active{% endif %}">Dashboard</a>
+      <a href="{% url 'event_list' %}" class="{% if u == 'event_list' or u == 'event_detail' %}active{% endif %}">Events{% if nav_pending %}<span class="badge-count">{{ nav_pending }}</span>{% endif %}</a>
+      <a href="{% url 'calendar' %}" class="{% if u == 'calendar' %}active{% endif %}">Calendar</a>
+      <a href="{% url 'club_list' %}" class="{% if u == 'club_list' or u == 'club_detail' %}active{% endif %}">Clubs</a>
+      {% if nav_sees_all %}<a href="{% url 'annual_report' %}" class="{% if u == 'annual_report' %}active{% endif %}">Reports</a>{% endif %}
+      {% if nav_can_propose %}<a href="{% url 'event_create' %}" class="{% if u == 'event_create' %}active{% endif %}">+ New proposal</a>{% endif %}
+      {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+      {% endwith %}
+    </nav>
+    <div class="user-menu">
+      <span>{{ user.get_full_name|default:user.username }}</span>
+      <a href="{% url 'password_change' %}">Password</a>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="linklike">Log out</button></form>
+    </div>
+  </div>
+</header>
+<main>
+  {% for m in messages %}<div class="alert {{ m.tags }}">{{ m }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+<div class="install" id="install"><span>Install this portal as an app on your device</span><button id="install-btn">Install</button><button class="x" id="install-x" aria-label="Dismiss">&times;</button></div>
+{% endblock %}
+<script>
+if ("serviceWorker" in navigator) { navigator.serviceWorker.register("{% url 'service_worker' %}"); }
+(function () {
+  var deferred, box = document.getElementById("install");
+  if (!box) return;
+  try { if (localStorage.getItem("install-dismissed")) return; } catch (e) {}
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); deferred = e; box.classList.add("show"); });
+  document.getElementById("install-btn").onclick = function () { box.classList.remove("show"); if (deferred) { deferred.prompt(); deferred = null; } };
+  document.getElementById("install-x").onclick = function () { box.classList.remove("show"); try { localStorage.setItem("install-dismissed", "1"); } catch (e) {} };
+})();
+document.querySelectorAll("form[data-confirm]").forEach(function (f) {
+  f.addEventListener("submit", function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+});
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

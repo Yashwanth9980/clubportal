@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Log in · {{ PORTAL.SITE_NAME }}{% endblock %}
+{% block body %}
+<div class="auth">
+  <div class="card">
+    <div class="brand"><span class="logo">C</span>{{ PORTAL.SITE_NAME }}</div>
+    <h1>Log in</h1>
+    <p class="muted">Club office bearers, faculty coordinators and the {{ PORTAL.OFFICE_NAME }}.</p>
+    {% if form.errors %}<div class="alert error">Username or password is incorrect.</div>{% endif %}
+    <form method="post">{% csrf_token %}
+      <div class="field"><label for="id_username">Username</label>{{ form.username }}</div>
+      <div class="field" style="margin-top:.8rem"><label for="id_password">Password</label>{{ form.password }}</div>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn" style="width:100%;margin-top:1.1rem">Log in</button>
+    </form>
+    <p class="muted" style="margin-top:1rem;font-size:.85rem">Forgot your password? Ask the {{ PORTAL.OFFICE_NAME }} to reset it.</p>
+  </div>
+</div>
+{% endblock %}

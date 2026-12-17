@@ -1,0 +1,441 @@
+import os
+import uuid
+from datetime import timedelta
+from io import BytesIO
+
+from django.conf import settings
+from django.core.files.base import ContentFile
+from django.db import models
+from django.db.models import Q
+from django.urls import reverse
+from django.utils import timezone
+
+RULES = settings.PORTAL
+
+
+# ===================================================================== roles
+class Roles:
+    """Group names used for permissions. Created by the 'setup_portal' command."""
+
+    OFFICE = "Student Welfare Office"
+    VIEWER = "Management (view only)"
+
+
+def is_office(user):
+    return user.is_authenticated and (user.is_superuser or user.groups.filter(name=Roles.OFFICE).exists())
+
+
+def is_viewer(user):
+    return user.is_authenticated and user.groups.filter(name=Roles.VIEWER).exists()
+
+
+def sees_everything(user):
+    return is_office(user) or is_viewer(user)
+
+
+# ===================================================================== reference data
+class AcademicYear(models.Model):
+    name = models.CharField(max_length=20, unique=True, help_text="For example 2026-27")
+    start_date = models.DateField()
+    end_date = models.DateField()
+    is_current = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-start_date"]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.is_current:
+            AcademicYear.objects.exclude(pk=self.pk).update(is_current=False)
+
+    @classmethod
+    def for_date(cls, d):
+        return cls.objects.filter(start_date__lte=d, end_date__gte=d).first() or cls.objects.filter(is_current=True).first()
+
+
+class Venue(models.Model):
+    name = models.CharField(max_length=120, unique=True)
+    capacity = models.PositiveIntegerField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.capacity})" if self.capacity else self.name
+
+
+class Club(models.Model):
+    CATEGORY_CHOICES = [("technical", "Technical"), ("non_technical", "Non-technical")]
+
+    name = models.CharField(max_length=150, unique=True)
+    short_name = models.CharField(max_length=40, blank=True)
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="technical")
+    description = models.TextField(blank=True)
+    email = models.EmailField(blank=True, help_text="Club's shared email (optional)")
+    faculty_coordinators = models.ManyToManyField(
+        settings.AUTH_USER_MODEL, blank=True, related_name="coordinated_clubs"
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    def get_absolute_url(self):
+        return reverse("club_detail", args=[self.pk])
+
+    @property
+    def display_name(self):
+        return self.short_name or self.name
+
+    def office_bearers(self):
+        return self.memberships.filter(is_active=True, role__in=Membership.BEARER_ROLES).select_related("user")
+
+    def overdue_reports(self):
+        return [e for e in self.events.filter(status=Event.Status.APPROVED) if e.report_overdue]
+
+    def notify_emails(self):
+        emails = {m.user.email for m in self.office_bearers() if m.user.email}
+        emails |= {u.email for u in self.faculty_coordinators.all() if u.email}
+        if self.email:
+            emails.add(self.email)
+        return sorted(emails)
+
+
+class Membership(models.Model):
+    class Role(models.TextChoices):
+        PRESIDENT = "president", "President"
+        VICE_PRESIDENT = "vice_president", "Vice President"
+        SECRETARY = "secretary", "Secretary"
+        TREASURER = "treasurer", "Treasurer"
+        MEMBER = "member", "Member"
+
+    BEARER_ROLES = [Role.PRESIDENT, Role.VICE_PRESIDENT, Role.SECRETARY, Role.TREASURER]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="memberships")
+    club = models.ForeignKey(Club, on_delete=models.CASCADE, related_name="memberships")
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.MEMBER)
+    academic_year = models.ForeignKey(AcademicYear, on_delete=models.SET_NULL, null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    joined_on = models.DateField(default=timezone.localdate)
+
+    class Meta:
+        ordering = ["club", "role", "user__first_name"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "club", "academic_year"], name="unique_membership_per_year")
+        ]
+
+    def __str__(self):
+        return f"{self.user} - {self.get_role_display()} - {self.club}"
+
+    @property
+    def is_bearer(self):
+        return self.role in self.BEARER_ROLES
+
+
+def clubs_managed_by(user):
+    """Clubs where the user may create proposals and upload reports."""
+    if not user.is_authenticated:
+        return Club.objects.none()
+    return Club.objects.filter(
+        Q(memberships__user=user, memberships__is_active=True, memberships__role__in=Membership.BEARER_ROLES)
+        | Q(faculty_coordinators=user),
+        is_active=True,
+    ).distinct()
+
+
+def clubs_of(user):
+    """Every club the user belongs to in any role."""
+    if not user.is_authenticated:
+        return Club.objects.none()
+    return Club.objects.filter(
+        Q(memberships__user=user, memberships__is_active=True) | Q(faculty_coordinators=user)
+    ).distinct()
+
+
+# ===================================================================== events
+def upload_path(instance, filename, kind):
+    event = instance if isinstance(instance, Event) else getattr(instance, "event", None) or instance.report.event
+    ext = os.path.splitext(filename)[1].lower()[:10]
+    year = event.academic_year.name if event.academic_year_id else "unassigned"
+    club = (event.club.short_name or event.club.name).replace("/", "-").replace(" ", "_")
+    return f"{year}/{club}/event-{event.pk or 'new'}/{kind}-{uuid.uuid4().hex[:10]}{ext}"
+
+
+def proposal_attachment_path(instance, filename):
+    return upload_path(instance, filename, "proposal")
+
+
+def attendance_path(instance, filename):
+    return upload_path(instance, filename, "attendance")
+
+
+def bills_path(instance, filename):
+    return upload_path(instance, filename, "bills")
+
+
+def photo_path(instance, filename):
+    return upload_path(instance, filename, "photo")
+
+
+class EventQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        if sees_everything(user):
+            return self
+        return self.filter(Q(club__in=clubs_of(user)) | Q(status__in=Event.PUBLIC_STATUSES)).distinct()
+
+    def active_for_clash(self):
+        return self.filter(status__in=[Event.Status.SUBMITTED, Event.Status.CHANGES_REQUESTED, Event.Status.APPROVED])
+
+
+class Event(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        SUBMITTED = "submitted", "Awaiting approval"
+        CHANGES_REQUESTED = "changes_requested", "Changes requested"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+        CANCELLED = "cancelled", "Cancelled"
+        REPORT_SUBMITTED = "report_submitted", "Report under review"
+        REPORT_RETURNED = "report_returned", "Report sent back"
+        CLOSED = "closed", "Closed"
+
+    class EventType(models.TextChoices):
+        WORKSHOP = "workshop", "Workshop"
+        TALK = "talk", "Talk / guest lecture"
+        HACKATHON = "hackathon", "Hackathon"
+        COMPETITION = "competition", "Competition / contest"
+        BOOTCAMP = "bootcamp", "Bootcamp / training"
+        EXHIBITION = "exhibition", "Exhibition / showcase"
+        INDUSTRY = "industry", "Industry visit"
+        EXTERNAL = "external", "Participation in external event"
+        OUTREACH = "outreach", "Outreach / social"
+        CULTURAL = "cultural", "Cultural"
+        OTHER = "other", "Other"
+
+    class Audience(models.TextChoices):
+        INTERNAL = "internal", "Our students only"
+        OPEN = "open", "Open to outside participants"
+        OFF_CAMPUS = "off_campus", "Off-campus (club travels)"
+
+    PUBLIC_STATUSES = [Status.APPROVED, Status.REPORT_SUBMITTED, Status.REPORT_RETURNED, Status.CLOSED]
+    CLUB_EDITABLE = [Status.DRAFT, Status.CHANGES_REQUESTED]
+
+    club = models.ForeignKey(Club, on_delete=models.PROTECT, related_name="events")
+    academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT, null=True, blank=True, related_name="events")
+    title = models.CharField(max_length=200)
+    event_type = models.CharField(max_length=20, choices=EventType.choices, default=EventType.WORKSHOP)
+    description = models.TextField(help_text="What will happen, why, and for whom (about 150 words).")
+    start = models.DateTimeField("Starts")
+    end = models.DateTimeField("Ends")
+    venue = models.ForeignKey(Venue, on_delete=models.SET_NULL, null=True, blank=True, related_name="events")
+    venue_other = models.CharField("Other venue", max_length=200, blank=True, help_text="Use when the venue is not in the list.")
+    expected_participants = models.PositiveIntegerField(default=0)
+    audience = models.CharField(max_length=20, choices=Audience.choices, default=Audience.INTERNAL)
+    resource_person = models.CharField(max_length=250, blank=True, help_text="Name and organisation of the speaker or judge, if any.")
+    estimated_budget = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    budget_source = models.CharField(max_length=150, blank=True, help_text="Club funds, sponsor, registration fee…")
+    requirements = models.TextField(blank=True, help_text="Hall, projector, mic, permissions, transport…")
+    attachment = models.FileField(upload_to=proposal_attachment_path, blank=True, help_text="Brochure, schedule or poster (optional).")
+
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)
+    office_remarks = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = EventQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-start"]
+        indexes = [models.Index(fields=["club", "status"]), models.Index(fields=["start"])]
+
+    def __str__(self):
+        return f"{self.title} ({self.club.display_name})"
+
+    def get_absolute_url(self):
+        return reverse("event_detail", args=[self.pk])
+
+    # ---------------------------------------------------------- derived info
+    @property
+    def venue_label(self):
+        if self.venue_id:
+            return self.venue.name
+        return self.venue_other or "Not specified"
+
+    @property
+    def has_ended(self):
+        return self.end <= timezone.now()
+
+    @property
+    def report_due_at(self):
+        return self.end + timedelta(days=RULES["REPORT_DUE_DAYS"])
+
+    @property
+    def awaiting_report(self):
+        return self.status == self.Status.APPROVED and self.has_ended
+
+    @property
+    def report_overdue(self):
+        return self.awaiting_report and timezone.now() > self.report_due_at
+
+    @property
+    def needs_club_action(self):
+        return self.status in (self.Status.DRAFT, self.Status.CHANGES_REQUESTED, self.Status.REPORT_RETURNED) or self.awaiting_report
+
+    @property
+    def decision_overdue(self):
+        return (
+            self.status == self.Status.SUBMITTED
+            and self.submitted_at
+            and timezone.now() > self.submitted_at + timedelta(days=RULES["DECISION_DAYS"])
+        )
+
+    @property
+    def status_tone(self):
+        return {
+            self.Status.DRAFT: "neutral",
+            self.Status.SUBMITTED: "warn",
+            self.Status.CHANGES_REQUESTED: "warn",
+            self.Status.APPROVED: "ok",
+            self.Status.REJECTED: "bad",
+            self.Status.CANCELLED: "neutral",
+            self.Status.REPORT_SUBMITTED: "info",
+            self.Status.REPORT_RETURNED: "warn",
+            self.Status.CLOSED: "done",
+        }.get(self.status, "neutral")
+
+    @property
+    def display_status(self):
+        if self.report_overdue:
+            return "Report overdue"
+        if self.awaiting_report:
+            return "Report due"
+        return self.get_status_display()
+
+    def clashes(self):
+        """Other active events overlapping in time at the same venue."""
+        if not self.venue_id or not self.start or not self.end:
+            return Event.objects.none()
+        return (
+            Event.objects.active_for_clash()
+            .filter(venue_id=self.venue_id, start__lt=self.end, end__gt=self.start)
+            .exclude(pk=self.pk)
+            .select_related("club")
+        )
+
+    def same_day_events(self):
+        if not self.start:
+            return Event.objects.none()
+        day = timezone.localtime(self.start).date()
+        return (
+            Event.objects.active_for_clash()
+            .filter(start__date__lte=day, end__date__gte=day)
+            .exclude(pk=self.pk)
+            .select_related("club", "venue")
+        )
+
+    def save(self, *args, **kwargs):
+        if not self.academic_year_id and self.start:
+            self.academic_year = AcademicYear.for_date(timezone.localtime(self.start).date())
+        super().save(*args, **kwargs)
+
+
+class EventReport(models.Model):
+    event = models.OneToOneField(Event, on_delete=models.CASCADE, related_name="report")
+    held_on = models.DateField("Date held")
+    actual_participants = models.PositiveIntegerField()
+    external_participants = models.PositiveIntegerField(default=0, help_text="Participants from outside the institution.")
+    summary = models.TextField(help_text="What happened during the event.")
+    outcomes = models.TextField(help_text="Results, winners, skills gained, follow-ups.")
+    feedback = models.TextField(blank=True, help_text="Summary of participant feedback.")
+    actual_expenditure = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    social_links = models.TextField(blank=True, help_text="Links to social media posts, one per line.")
+    attendance_file = models.FileField(upload_to=attendance_path, help_text="Attendance sheet (PDF, Excel or image).")
+    bills_file = models.FileField(upload_to=bills_path, blank=True, help_text="Bills and receipts in one PDF (if money was spent).")
+    submitted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    verified_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Report: {self.event.title}"
+
+    @property
+    def social_link_list(self):
+        return [line.strip() for line in self.social_links.splitlines() if line.strip()]
+
+
+class ReportPhoto(models.Model):
+    MAX_EDGE = 1600
+
+    report = models.ForeignKey(EventReport, on_delete=models.CASCADE, related_name="photos")
+    image = models.ImageField(upload_to=photo_path)
+    caption = models.CharField(max_length=200, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["uploaded_at"]
+
+    @property
+    def event(self):
+        return self.report.event
+
+    def save(self, *args, **kwargs):
+        if self.image and not self.pk:
+            self.image = compress_image(self.image, self.MAX_EDGE)
+        super().save(*args, **kwargs)
+
+
+def compress_image(uploaded, max_edge):
+    """Shrink phone photos (often 5-10 MB) to ~300-600 KB JPEGs."""
+    from PIL import Image, ImageOps
+
+    try:
+        uploaded.seek(0)
+        img = Image.open(uploaded)
+        img = ImageOps.exif_transpose(img)
+        if img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")
+        img.thumbnail((max_edge, max_edge))
+        buf = BytesIO()
+        img.save(buf, format="JPEG", quality=82, optimize=True)
+        name = os.path.splitext(os.path.basename(uploaded.name))[0] + ".jpg"
+        return ContentFile(buf.getvalue(), name=name)
+    except Exception:
+        uploaded.seek(0)
+        return uploaded
+
+
+# ===================================================================== audit trail
+class ActivityLog(models.Model):
+    """Permanent record of every action. Never edited or deleted by the app."""
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="activity")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    action = models.CharField(max_length=60)
+    from_status = models.CharField(max_length=20, blank=True)
+    to_status = models.CharField(max_length=20, blank=True)
+    comment = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.created_at:%Y-%m-%d %H:%M} {self.actor} {self.action}"
+
+    @property
+    def to_status_label(self):
+        return dict(Event.Status.choices).get(self.to_status, self.to_status)
