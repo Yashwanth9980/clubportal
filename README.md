@@ -86,6 +86,8 @@ The demo data is only for trying it out. The real server starts empty.
 
 ## 3. Install on the server PC
 
+> **Want it online today for a pilot, with no server PC?** Use the free PythonAnywhere guide: [`deploy/PYTHONANYWHERE.md`](deploy/PYTHONANYWHERE.md).
+
 **Hardware:** any desktop with **8 GB RAM and an SSD**, kept on 24/7 (ideally on a UPS).
 **Software:** **Ubuntu 24.04 LTS** (free). All commands below run in the Ubuntu terminal.
 
