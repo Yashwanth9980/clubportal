@@ -4,6 +4,7 @@ from django.urls import path
 
 from events import views
 from events.login import LoginForm
+from events.passwords import ChangePasswordView
 
 admin.site.site_header = "Club Event Portal - administration"
 admin.site.site_title = "Club Event Portal admin"
@@ -22,6 +23,8 @@ urlpatterns = [
     path("clubs/<int:pk>/", views.club_detail, name="club_detail"),
     path("annual-report/", views.annual_report, name="annual_report"),
     path("files/<path:path>", views.protected_file, name="protected_file"),
+    path("people/", views.people, name="people"),
+    path("people/<int:pk>/reset-password/", views.person_reset, name="person_reset"),
     # installable app
     path("manifest.json", views.manifest, name="manifest"),
     path("sw.js", views.service_worker, name="service_worker"),
@@ -29,7 +32,7 @@ urlpatterns = [
     # accounts
     path("login/", auth_views.LoginView.as_view(template_name="registration/login.html", authentication_form=LoginForm, redirect_authenticated_user=True), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
-    path("password/", auth_views.PasswordChangeView.as_view(template_name="registration/password_change.html"), name="password_change"),
+    path("password/", ChangePasswordView.as_view(), name="password_change"),
     path("password/done/", auth_views.PasswordChangeDoneView.as_view(template_name="registration/password_done.html"), name="password_change_done"),
     path("admin/", admin.site.urls),
 ]

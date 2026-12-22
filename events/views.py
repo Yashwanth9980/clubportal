@@ -14,6 +14,7 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from . import workflow
@@ -22,6 +23,7 @@ from .models import (
     AcademicYear, ActivityLog, Club, Event, EventReport, Membership, ReportPhoto,
     clubs_managed_by, clubs_of, is_office, is_viewer, sees_everything,
 )
+from .passwords import reset_password, resettable_users
 
 RULES = settings.PORTAL
 S = Event.Status
@@ -365,6 +367,34 @@ def club_detail(request, pk):
         "events": events.order_by("-start")[:50],
         "overdue": club.overdue_reports() if sees_everything(request.user) or clubs_of(request.user).filter(pk=club.pk).exists() else [],
     })
+
+
+# ===================================================================== password resets by the office
+@login_required
+def people(request):
+    if not is_office(request.user):
+        raise PermissionDenied
+    q = request.GET.get("q", "").strip()
+    found, limit = [], 25
+    if q:
+        users = resettable_users(request.user)
+        for word in q.split():
+            users = users.filter(
+                Q(username__icontains=word) | Q(first_name__icontains=word) | Q(last_name__icontains=word) | Q(email__icontains=word)
+            )
+        found = list(users.order_by("first_name", "last_name", "username")[:limit + 1])
+    return render(request, "events/people.html", {"q": q, "people": found[:limit], "more": len(found) > limit})
+
+
+@login_required
+@require_POST
+@never_cache
+def person_reset(request, pk):
+    if not is_office(request.user):
+        raise PermissionDenied
+    person = get_object_or_404(resettable_users(request.user), pk=pk)
+    # Shown directly instead of redirecting, so the password is never stored anywhere.
+    return render(request, "events/people.html", {"person": person, "password": reset_password(request.user, person)})
 
 
 # ===================================================================== annual report (printable)

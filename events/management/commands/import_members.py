@@ -35,9 +35,6 @@ class Command(BaseCommand):
 
     def handle(self, csv_path, dry_run=False, **opts):
         User = get_user_model()
-        year = AcademicYear.current()
-        office, _ = Group.objects.get_or_create(name=Roles.OFFICE)
-        viewer, _ = Group.objects.get_or_create(name=Roles.VIEWER)
         created_passwords = []
         try:
             fh = open(csv_path, newline="", encoding="utf-8-sig")
@@ -45,6 +42,10 @@ class Command(BaseCommand):
             raise CommandError(f"Cannot open {csv_path}: {exc}")
 
         with fh, transaction.atomic():
+            # These may create rows, so they belong inside: a dry run must save nothing.
+            year = AcademicYear.current()
+            office, _ = Group.objects.get_or_create(name=Roles.OFFICE)
+            viewer, _ = Group.objects.get_or_create(name=Roles.VIEWER)
             rows = list(csv.DictReader(fh))
             need = {"club", "role", "username"}
             if not rows or not need.issubset({k.strip().lower() for k in rows[0].keys()}):
