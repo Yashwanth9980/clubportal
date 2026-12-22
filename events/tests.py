@@ -473,6 +473,22 @@ class PasswordResetTests(TestCase):
         self.assertEqual(self.reset(self.office).status_code, 200)
 
 
+class NoticePeriodTests(TestCase):
+    def test_no_notice_period_allows_events_that_start_now(self):
+        club, now = Club.objects.create(name="C"), timezone.now()
+
+        def problems(days, start, end):
+            event = Event(club=club, title="T", start=now + timedelta(minutes=start), end=now + timedelta(minutes=end))
+            with mock.patch.dict(workflow.RULES, MIN_LEAD_DAYS=days):
+                return workflow.submission_problems(event)
+
+        self.assertEqual(problems(0, 0, 30), [])
+        self.assertEqual(problems(0, -5, 30), [])
+        self.assertIn("past", problems(0, -30, -5)[0])
+        self.assertIn("past", problems(10, -5, 30)[0])
+        self.assertIn("10 days", problems(10, 5, 30)[0])
+
+
 @override_settings(MEDIA_ROOT=TMP_MEDIA)
 class CheckInTests(TestCase):
     def setUp(self):
@@ -596,6 +612,15 @@ class CheckInTests(TestCase):
         workflow.perform(self.pres, self.event, "submit_report")
         report = EventReport.objects.get()
         self.assertNotIn("Ravi", report.attendance_file.read().decode("utf-8-sig"))
+
+        # removing the last person removes the sheet, and the report cannot go in without one
+        Event.objects.update(status="report_returned")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("attendee_remove", args=[self.event.pk, Attendee.objects.get().pk]))
+        self.assertFalse(EventReport.objects.get().attendance_file)
+        self.assertFalse(report.attendance_file.storage.exists(report.attendance_file.name))
+        with self.assertRaisesMessage(workflow.WorkflowError, "attendance sheet"):
+            workflow.perform(self.pres, self.event, "submit_report")
 
         # the club's own sheet is never replaced
         Event.objects.update(status="report_returned")

@@ -107,9 +107,10 @@ def submission_problems(event):
     now = timezone.now()
     if event.end <= event.start:
         problems.append("The end time must be after the start time.")
-    if event.start <= now:
-        problems.append("The event date is already in the past.")
     lead = RULES["MIN_LEAD_DAYS"]
+    # With no notice period, an event may be proposed until it ends, so it can start right away.
+    if (event.start if lead else event.end) <= now:
+        problems.append("The event date is already in the past.")
     if lead and event.start < now + timedelta(days=lead):
         problems.append(
             f"Proposals must be submitted at least {lead} days before the event. "

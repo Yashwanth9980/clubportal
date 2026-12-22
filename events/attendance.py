@@ -93,11 +93,15 @@ def sync_report(report):
     """Attach the check-in list as the attendance sheet, unless the club uploaded its own."""
     if report.attendance_file and not report.attendance_generated:
         return
-    if not report.event.attendees.exists():
-        return
+    has_list = report.event.attendees.exists()
     old, storage = report.attendance_file.name, report.attendance_file.storage
-    report.attendance_file.save("attendance.csv", ContentFile(sheet(report.event)), save=False)
-    report.attendance_generated = True
+    if not has_list and not old:
+        return
+    if has_list:
+        report.attendance_file.save("attendance.csv", ContentFile(sheet(report.event)), save=False)
+    else:  # everyone was removed, so the old sheet is wrong
+        report.attendance_file = ""
+    report.attendance_generated = has_list
     report.save(update_fields=["attendance_file", "attendance_generated"])
     if old:
         transaction.on_commit(lambda: storage.delete(old))
