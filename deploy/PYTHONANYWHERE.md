@@ -25,7 +25,7 @@ Open the **Consoles** tab and click **Bash**. Paste these lines one at a time an
 ```bash
 unzip -q club-event-portal.zip
 mkvirtualenv portal --python=python3.12
-pip install "Django>=5.2,<5.3" whitenoise Pillow segno
+pip install "Django>=5.2,<5.3" whitenoise Pillow segno reportlab
 cd ~/clubportal
 cp deploy/pythonanywhere.env .env
 sed -i "s/USERNAME/$USER/g" .env
@@ -87,7 +87,7 @@ Then click **Reload** on the Web tab.
 After changing the code, first update the database and styling:
 ```bash
 workon portal && cd ~/clubportal
-pip install segno
+pip install segno reportlab
 python manage.py migrate && python manage.py collectstatic --noinput
 ```
 Then (or after changing only `.env`) click **Reload** on the Web tab.

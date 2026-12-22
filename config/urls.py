@@ -17,6 +17,7 @@ urlpatterns = [
     path("events/<int:pk>/edit/", views.event_edit, name="event_edit"),
     path("events/<int:pk>/report/", views.report_edit, name="report_edit"),
     path("events/<int:pk>/do/<slug:action>/", views.event_action, name="event_action"),
+    path("events/<int:pk>/report.pdf", views.report_pdf, name="report_pdf"),
     path("events/<int:pk>/checkin/", checkin.checkin, name="checkin"),
     path("events/<int:pk>/checkin/switch/", checkin.checkin_switch, name="checkin_switch"),
     path("events/<int:pk>/checkin/screen/", checkin.checkin_screen, name="checkin_screen"),

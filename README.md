@@ -221,6 +221,15 @@ Edit these lines in `.env`, then run `docker compose up -d`:
 
 ## 9. Everyday admin tasks
 
+### Printed event reports
+Every club report prints in the same format. Set it up once:
+1. Admin → **Report design**: upload the college logo. It is printed at the top of every report.
+2. Admin → **Clubs**: enter each club's **short form for reports**, for example `DRONE`, and save.
+
+Clubs fill in the report as usual; the *Results* questions depend on the type of event. **Download report (PDF)** on the event page gives an A4 report to print and sign. It is marked DRAFT until the office accepts the report.
+
+The reference, for example `Atria/DRONE/2026-27/001`, is given when the club first submits the report and never changes. The year is the academic year of the event, and each club starts at 001 every year. A report submitted before its club had a short form is numbered when the short form is entered.
+
 ### QR check-in at events
 1. On the day (from 3 hours before the start), the club opens the event → **Open check-in** → **Start check-in** and shows the QR code on a projector or phone.
 2. Participants scan it and fill in a short form. They need no account. Visitors from other colleges can check in when the proposal's audience is *Open to outside participants*; anyone else can be added by hand.
@@ -260,5 +269,5 @@ After any `.env` change, run `docker compose up -d`.
 
 ---
 
-**Technology (all open-source):** Python · Django 5.2 LTS · PostgreSQL 16 · Caddy · Docker · Pillow.
+**Technology (all open-source):** Python · Django 5.2 LTS · PostgreSQL 16 · Caddy · Docker · Pillow · ReportLab · Carlito font (SIL Open Font License).
 **Run the automated tests:** `DEBUG=1 python manage.py test events`

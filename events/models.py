@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from io import BytesIO
 
 from django.conf import settings
+from django.core.validators import RegexValidator
 from django.core.files.base import ContentFile
 from django.db import models
 from django.db.models import F, OuterRef, Q, Subquery
@@ -118,6 +119,11 @@ class Club(models.Model):
 
     name = models.CharField(max_length=150, unique=True)
     short_name = models.CharField(max_length=40, blank=True)
+    report_code = models.CharField(
+        "short form for reports", max_length=15, unique=True, null=True, blank=True,
+        validators=[RegexValidator(r"^[A-Za-z0-9&-]+$", "Use only letters, numbers, & and -, without spaces.")],
+        help_text="Used in the reference number of event reports, for example DRONE in Atria/DRONE/2026-27/001.",
+    )
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="technical")
     description = models.TextField(blank=True)
     email = models.EmailField(blank=True, help_text="Club's shared email (optional)")
@@ -135,6 +141,9 @@ class Club(models.Model):
 
     def get_absolute_url(self):
         return reverse("club_detail", args=[self.pk])
+
+    def clean(self):
+        self.report_code = (self.report_code or "").upper() or None
 
     @property
     def display_name(self):
@@ -433,12 +442,18 @@ class Event(models.Model):
 
 class EventReport(models.Model):
     event = models.OneToOneField(Event, on_delete=models.CASCADE, related_name="report")
+    reference = models.CharField(max_length=80, unique=True, null=True, editable=False)  # given when first submitted
+    reference_number = models.PositiveIntegerField(null=True, editable=False)
     held_on = models.DateField("Date held")
+    faculty_coordinator = models.CharField(max_length=120, blank=True, help_text="Name of the faculty member who signs the report.")
+    objectives = models.TextField(blank=True, help_text="Why the event was held: 2 to 4 points, one per line.")
     actual_participants = models.PositiveIntegerField()
     external_participants = models.PositiveIntegerField(default=0, help_text="Participants from outside the institution.")
-    summary = models.TextField(help_text="What happened during the event.")
-    outcomes = models.TextField(help_text="Results, winners, skills gained, follow-ups.")
+    summary = models.TextField(help_text="150 to 300 words: opening, main sessions and closing.")
+    results = models.JSONField(default=dict, blank=True, editable=False)  # section 5, see report_format.RESULT_FIELDS
+    outcomes = models.TextField(help_text="What participants gained, and any follow-up.")
     feedback = models.TextField(blank=True, help_text="Summary of participant feedback.")
+    improvements = models.TextField("Improvements for next time", blank=True)
     actual_expenditure = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     social_links = models.TextField(blank=True, help_text="Links to social media posts, one per line.")
     attendance_file = models.FileField(upload_to=attendance_path, help_text="Attendance sheet (PDF, Excel or image).")
@@ -456,6 +471,26 @@ class EventReport(models.Model):
     @property
     def social_link_list(self):
         return [line.strip() for line in self.social_links.splitlines() if line.strip()]
+
+
+class ReportDesign(models.Model):
+    """What the admin sets once for all printed reports. There is a single row."""
+
+    logo = models.ImageField("college logo", upload_to="branding/", blank=True, help_text="PNG or JPG. Printed at the top of every event report.")
+    reference_prefix = models.CharField(
+        max_length=20, default="Atria", validators=[RegexValidator(r"^[A-Za-z0-9&-]+$", "Use only letters, numbers, & and -, without spaces.")],
+        help_text="First part of the reference number, for example Atria in Atria/DRONE/2026-27/001. Existing numbers do not change.",
+    )
+
+    class Meta:
+        verbose_name = verbose_name_plural = "report design"
+
+    def __str__(self):
+        return "Report design"
+
+    @classmethod
+    def load(cls):
+        return cls.objects.first() or cls()
 
 
 class ReportPhoto(models.Model):

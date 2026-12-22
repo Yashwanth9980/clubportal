@@ -5,6 +5,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from .models import Club, Event, EventReport, Venue
+from .report_format import result_fields
 
 RULES = settings.PORTAL
 MAX_BYTES = settings.MAX_UPLOAD_MB * 1024 * 1024
@@ -75,16 +76,37 @@ class ReportForm(forms.ModelForm):
     class Meta:
         model = EventReport
         fields = [
-            "held_on", "actual_participants", "external_participants", "summary", "outcomes",
-            "feedback", "actual_expenditure", "social_links", "attendance_file", "bills_file",
+            "held_on", "faculty_coordinator", "actual_participants", "external_participants", "objectives", "summary",
+            "outcomes", "feedback", "improvements", "actual_expenditure", "social_links", "attendance_file", "bills_file",
         ]
         widgets = {
             "held_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
-            "summary": forms.Textarea(attrs={"rows": 5}),
+            "objectives": forms.Textarea(attrs={"rows": 3}),
+            "summary": forms.Textarea(attrs={"rows": 7}),
+            "improvements": forms.Textarea(attrs={"rows": 2}),
             "outcomes": forms.Textarea(attrs={"rows": 3}),
             "feedback": forms.Textarea(attrs={"rows": 3}),
             "social_links": forms.Textarea(attrs={"rows": 2, "placeholder": "https://…"}),
         }
+
+    def __init__(self, *args, event, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["faculty_coordinator"].required = self.fields["objectives"].required = True
+        self.result_names = []
+        for key, (label, help_text, required) in result_fields(event).items():
+            name = f"result_{key}"
+            self.fields[name] = forms.CharField(
+                label=label, help_text=help_text, required=required, max_length=5000,
+                widget=forms.Textarea(attrs={"rows": 3}), initial=(self.instance.results or {}).get(key, ""),
+            )
+            self.result_names.append(name)
+
+    def result_boxes(self):
+        return [self[name] for name in self.result_names]
+
+    def save(self, commit=True):
+        self.instance.results = {name.removeprefix("result_"): self.cleaned_data[name].strip() for name in self.result_names}
+        return super().save(commit)
 
     def clean_attendance_file(self):
         return check_file(self.cleaned_data.get("attendance_file"), DOC_EXT)

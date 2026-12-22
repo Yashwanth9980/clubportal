@@ -3,23 +3,39 @@
 {% block content %}
 <div class="page-head">
   <div><h1>Event report</h1><span class="muted">{{ event.title }} · {{ event.club.name }} · {{ event.start|date:"d M Y" }}</span></div>
-  <a class="btn secondary" href="{{ event.get_absolute_url }}">Back to event</a>
+  <div class="btn-row">{% if report %}<a class="btn secondary" href="{% url 'report_pdf' event.pk %}" target="_blank" rel="noopener">Preview printed report</a>{% endif %}
+  <a class="btn secondary" href="{{ event.get_absolute_url }}">Back to event</a></div>
 </div>
 {% if event.status == "report_returned" and event.office_remarks %}
 <div class="alert warning"><strong>Corrections requested:</strong><br>{{ event.office_remarks|linebreaksbr }}</div>
 {% endif %}
 <div class="alert info">Due by <strong>{{ event.report_due_at|date:"d M Y" }}</strong>. Required: attendance sheet and at least {{ rules.MIN_REPORT_PHOTOS }} photos (max {{ rules.MAX_REPORT_PHOTOS }}). Photos are compressed automatically.</div>
-<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<form method="post" enctype="multipart/form-data" id="report-form">{% csrf_token %}
   <div class="card">
-    <h2>What happened</h2>
+    <h2>About the event</h2>
+    <p class="muted">Title, date, venue, resource person and budget source are taken from your proposal.</p>
     <div class="form-grid">
       {% with field=form.held_on %}{% include "events/_field.html" %}{% endwith %}
+      {% with field=form.faculty_coordinator %}{% include "events/_field.html" %}{% endwith %}
       {% with field=form.actual_participants %}{% include "events/_field.html" %}{% endwith %}
       {% with field=form.external_participants %}{% include "events/_field.html" %}{% endwith %}
       {% with field=form.actual_expenditure %}{% include "events/_field.html" %}{% endwith %}
+      {% with field=form.objectives full=True %}{% include "events/_field.html" %}{% endwith %}
       {% with field=form.summary full=True %}{% include "events/_field.html" %}{% endwith %}
+    </div>
+  </div>
+  <div class="card">
+    <h2>Results <small>({{ event.get_event_type_display }})</small></h2>
+    <div class="form-grid">
+      {% for field in form.result_boxes %}{% include "events/_field.html" with full=True %}{% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <h2>Outcomes and feedback</h2>
+    <div class="form-grid">
       {% with field=form.outcomes full=True %}{% include "events/_field.html" %}{% endwith %}
       {% with field=form.feedback full=True %}{% include "events/_field.html" %}{% endwith %}
+      {% with field=form.improvements full=True %}{% include "events/_field.html" %}{% endwith %}
       {% with field=form.social_links full=True %}{% include "events/_field.html" %}{% endwith %}
     </div>
   </div>
@@ -43,10 +59,12 @@
 {% if photos %}
 <div class="card" style="margin-top:1rem">
   <h2>Uploaded photos</h2>
+  <p class="muted">Captions are printed under the photos. They are saved with the report.</p>
   <div class="photos">
     {% for p in photos %}
     <figure><img src="{% url 'protected_file' p.image.name %}" alt="Photo {{ forloop.counter }}" loading="lazy">
       <form method="post" action="{% url 'photo_delete' p.pk %}" data-confirm="Remove this photo?">{% csrf_token %}<button class="btn small bad" aria-label="Remove photo">&times;</button></form>
+      <input type="text" name="caption_{{ p.pk }}" form="report-form" value="{{ p.caption }}" maxlength="200" placeholder="Caption for the report" aria-label="Caption for photo {{ forloop.counter }}">
     </figure>
     {% endfor %}
   </div>

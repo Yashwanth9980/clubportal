@@ -17,11 +17,11 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from . import attendance, workflow
+from . import attendance, report_format, workflow
 from .attendance import csv_safe
 from .forms import CommentForm, EventFilterForm, EventForm, PhotoUploadForm, ReportForm
 from .models import (
-    AcademicYear, ActivityLog, Club, Event, EventReport, Membership, ReportPhoto,
+    AcademicYear, ActivityLog, Club, Event, EventReport, Membership, ReportDesign, ReportPhoto,
     clubs_managed_by, clubs_of, is_office, is_viewer, sees_everything,
 )
 from .passwords import reset_password, resettable_users
@@ -221,7 +221,8 @@ def event_detail(request, pk):
         "comment_needed": ", ".join(a.label for a in actions if a.needs_comment),
         "can_edit": workflow.can_edit_proposal(user, event),
         "can_edit_report": workflow.can_edit_report(user, event),
-        "can_see_private": office or is_viewer(user) or clubs_of(user).filter(pk=event.club_id).exists(),
+        "can_see_private": _can_see_private(user, event),
+        "results": report_format.results(report) if report else [],
         "activity": event.activity.select_related("actor"),
         "comment_form": CommentForm(),
         "is_office": office,
@@ -262,11 +263,12 @@ def report_edit(request, pk):
         messages.error(request, "The report can be filled only after the approved event has ended.")
         return redirect(event)
     report = getattr(event, "report", None)
-    initial = {} if report else {"held_on": timezone.localtime(event.start).date(), "actual_participants": event.expected_participants}
+    initial = {} if report else {"held_on": timezone.localtime(event.start).date(), "actual_participants": event.expected_participants,
+                                     "faculty_coordinator": _faculty_coordinator(event.club)}
     checked_in = attendance.counts(event)
     if checked_in["total"] and not report:
         initial.update(actual_participants=checked_in["total"], external_participants=checked_in["outside"])
-    form = ReportForm(request.POST or None, request.FILES or None, instance=report, initial=initial)
+    form = ReportForm(request.POST or None, request.FILES or None, instance=report, initial=initial, event=event)
     if checked_in["total"]:
         form.fields["attendance_file"].required = False  # made from the check-in list
     photo_form = PhotoUploadForm(request.POST or None, request.FILES or None)
@@ -283,6 +285,11 @@ def report_edit(request, pk):
                 report.attendance_generated = False
             report.save()
             attendance.sync_report(report)
+            for photo in report.photos.all():
+                caption = request.POST.get(f"caption_{photo.pk}")
+                if caption is not None and caption.strip()[:200] != photo.caption:
+                    photo.caption = caption.strip()[:200]
+                    photo.save(update_fields=["caption"])
             for f in new_photos:
                 ReportPhoto.objects.create(report=report, image=f)
             workflow.log_activity(event, request.user, "Saved report", f"{len(new_photos)} photo(s) added" if new_photos else "")
@@ -300,6 +307,33 @@ def report_edit(request, pk):
         "event": event, "form": form, "photo_form": photo_form, "report": report,
         "photos": report.photos.all() if report else [], "rules": RULES, "checked_in": checked_in,
     })
+
+
+def _faculty_coordinator(club):
+    """The name used in the club's last report, or its coordinator in the portal."""
+    last = EventReport.objects.filter(event__club=club).exclude(faculty_coordinator="").order_by("-pk").first()
+    if last:
+        return last.faculty_coordinator
+    user = club.faculty_coordinators.first()
+    return user.get_full_name() if user else ""
+
+
+def _can_see_private(user, event):
+    return sees_everything(user) or clubs_of(user).filter(pk=event.club_id).exists()
+
+
+@login_required
+@never_cache
+def report_pdf(request, pk):
+    event = _event_for(request.user, pk)
+    if not _can_see_private(request.user, event):
+        raise PermissionDenied
+    report = get_object_or_404(EventReport.objects.select_related("event__club", "event__venue"), event=event)
+    name = (report.reference or f"draft-report-{event.pk}").replace("/", "-")
+    resp = HttpResponse(report_format.build_pdf(report), content_type="application/pdf")
+    disposition = "attachment" if "download" in request.GET else "inline"
+    resp["Content-Disposition"] = f'{disposition}; filename="{name}.pdf"'
+    return resp
 
 
 @login_required
@@ -436,11 +470,12 @@ def protected_file(request, path):
         owner, private = r.event, True
     elif (p := ReportPhoto.objects.filter(image=path).select_related("report__event").first()):
         owner = p.report.event
-    if owner is None:
+    if owner is not None:
+        _event_for(user, owner.pk)
+        if private and not _can_see_private(user, owner):
+            raise PermissionDenied
+    elif not ReportDesign.objects.filter(logo=path).exists():  # the logo is for everyone who is logged in
         raise Http404
-    _event_for(user, owner.pk)
-    if private and not (sees_everything(user) or clubs_of(user).filter(pk=owner.club_id).exists()):
-        raise PermissionDenied
     root = Path(settings.MEDIA_ROOT).resolve()
     full = (root / path).resolve()
     if root not in full.parents or not full.is_file():

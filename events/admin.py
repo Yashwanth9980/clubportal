@@ -1,7 +1,8 @@
 from django.contrib import admin
 
 from .login import AdminLoginForm
-from .models import AcademicYear, ActivityLog, Attendee, Club, Department, Event, EventReport, Membership, ReportPhoto, Venue
+from .report_format import assign_missing_references
+from .models import AcademicYear, ActivityLog, Attendee, Club, Department, Event, EventReport, Membership, ReportDesign, ReportPhoto, Venue
 
 
 @admin.register(AcademicYear)
@@ -54,11 +55,26 @@ class MembershipInline(CurrentYearDefault, admin.TabularInline):
 
 @admin.register(Club)
 class ClubAdmin(admin.ModelAdmin):
-    list_display = ("name", "short_name", "category", "is_active")
+    list_display = ("name", "short_name", "report_code", "category", "is_active")
+    list_editable = ("report_code",)
     list_filter = ("category", "is_active")
     search_fields = ("name", "short_name")
     filter_horizontal = ("faculty_coordinators",)
     inlines = [MembershipInline]
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if "report_code" in form.changed_data:
+            assign_missing_references(obj)
+
+
+@admin.register(ReportDesign)
+class ReportDesignAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return not ReportDesign.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Membership)
@@ -107,8 +123,9 @@ class PhotoInline(admin.TabularInline):
 
 @admin.register(EventReport)
 class EventReportAdmin(admin.ModelAdmin):
-    list_display = ("event", "held_on", "actual_participants", "submitted_at", "verified_at")
-    search_fields = ("event__title",)
+    readonly_fields = ("reference",)
+    list_display = ("event", "reference", "held_on", "actual_participants", "submitted_at", "verified_at")
+    search_fields = ("event__title", "reference")
     inlines = [PhotoInline]
 
 
