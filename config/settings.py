@@ -8,6 +8,8 @@ for a normal installation.
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
@@ -45,8 +47,16 @@ def env_int(name, default):
 
 
 # ---------------------------------------------------------------- core
-SECRET_KEY = env("SECRET_KEY", "dev-only-change-me-in-production")
 DEBUG = env_bool("DEBUG", False)
+_DEV_KEY = "dev-only-change-me-in-production"
+SECRET_KEY = env("SECRET_KEY") or _DEV_KEY
+if not DEBUG and SECRET_KEY in {_DEV_KEY, "CHANGE-ME"}:
+    # These values are public, so anyone could forge a login with them.
+    raise ImproperlyConfigured(
+        "SECRET_KEY is not set. Put a long random value in .env; generate one with: "
+        'python3 -c "import secrets; print(secrets.token_urlsafe(50))" '
+        "(Only trying the portal on your own computer? Set DEBUG=1 instead.)"
+    )
 ALLOWED_HOSTS = [h.strip() for h in env("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
 CSRF_TRUSTED_ORIGINS = [o.strip() for o in env("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
 
@@ -122,6 +132,11 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
 ]
 
+# After this many wrong passwords for one username from one address, further
+# attempts from there are refused for LOGIN_LOCK_MINUTES (0 attempts = off).
+LOGIN_MAX_FAILURES = env_int("LOGIN_MAX_FAILURES", 5)
+LOGIN_LOCK_MINUTES = env_int("LOGIN_LOCK_MINUTES", 15)
+
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "login"
@@ -165,6 +180,12 @@ if env("EMAIL_HOST"):
     EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# Give up on an unresponsive mail server after this many seconds.
+EMAIL_TIMEOUT = env_int("EMAIL_TIMEOUT", 10)
+# Send workflow emails in a background thread so pages never wait for them.
+# Off by default because some hosts (PythonAnywhere) do not run threads;
+# docker-compose.yml turns it on.
+EMAIL_BACKGROUND = env_bool("EMAIL_BACKGROUND", False)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Club Event Portal <no-reply@localhost>")
 SWO_NOTIFY_EMAILS = [e.strip() for e in env("SWO_NOTIFY_EMAILS", "").split(",") if e.strip()]
 

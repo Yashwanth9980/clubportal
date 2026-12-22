@@ -9,6 +9,7 @@ Every status change goes through `perform(...)`, which
   5. emails the people who need to know.
 """
 import logging
+import threading
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -228,4 +229,8 @@ def notify(event, action, user, comment=""):
         due = timezone.localtime(event.report_due_at).strftime("%d %b %Y")
         extra = f"\nAfter the event, upload the report by {due}.\n"
     body = f"{subject}\n\n{head}{note}{extra}\nOpen: {link}\n"
-    _send(subject, body, recipients)
+    if settings.EMAIL_BACKGROUND:
+        # Not a daemon thread: a restarting server finishes sending first.
+        threading.Thread(target=_send, args=(subject, body, recipients)).start()
+    else:
+        _send(subject, body, recipients)

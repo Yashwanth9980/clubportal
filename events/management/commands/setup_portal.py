@@ -25,4 +25,5 @@ class Command(BaseCommand):
                 is_current=True,
             )
             self.stdout.write(f"Created  academic year: {year} (edit dates in Admin if needed)")
+        AcademicYear.current()  # moves on to the new year if the old one has ended
         self.stdout.write(self.style.SUCCESS("Setup complete."))

@@ -84,7 +84,12 @@ rm -rf data && python manage.py migrate && python manage.py setup_portal && pyth
 Then click **Reload** on the Web tab.
 
 ## After changing `.env` or the code
-Click **Reload** on the Web tab.
+After changing the code, first update the database and styling:
+```bash
+workon portal && cd ~/clubportal
+python manage.py migrate && python manage.py collectstatic --noinput
+```
+Then (or after changing only `.env`) click **Reload** on the Web tab.
 
 ## Problems
 - **"Something went wrong"** or a 500 error: on the Web tab, open the **Error log** link and read the last lines.

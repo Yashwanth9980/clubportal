@@ -28,6 +28,7 @@ services:
     env_file: .env
     environment:
       POSTGRES_HOST: db
+      EMAIL_BACKGROUND: "true"
     volumes:
       - ./data/media:/app/data/media
     depends_on:

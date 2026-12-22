@@ -35,7 +35,7 @@ class Command(BaseCommand):
 
     def handle(self, csv_path, dry_run=False, **opts):
         User = get_user_model()
-        year = AcademicYear.objects.filter(is_current=True).first()
+        year = AcademicYear.current()
         office, _ = Group.objects.get_or_create(name=Roles.OFFICE)
         viewer, _ = Group.objects.get_or_create(name=Roles.VIEWER)
         created_passwords = []

@@ -1,5 +1,6 @@
 from django.contrib import admin
 
+from .login import AdminLoginForm
 from .models import AcademicYear, ActivityLog, Club, Event, EventReport, Membership, ReportPhoto, Venue
 
 
@@ -16,7 +17,19 @@ class VenueAdmin(admin.ModelAdmin):
     search_fields = ("name",)
 
 
-class MembershipInline(admin.TabularInline):
+admin.site.login_form = AdminLoginForm
+
+
+class CurrentYearDefault:
+    """New memberships start with the current academic year filled in."""
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "academic_year":
+            kwargs.setdefault("initial", AcademicYear.current)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+class MembershipInline(CurrentYearDefault, admin.TabularInline):
     model = Membership
     extra = 1
     autocomplete_fields = ("user",)
@@ -33,7 +46,7 @@ class ClubAdmin(admin.ModelAdmin):
 
 
 @admin.register(Membership)
-class MembershipAdmin(admin.ModelAdmin):
+class MembershipAdmin(CurrentYearDefault, admin.ModelAdmin):
     list_display = ("user", "club", "role", "academic_year", "is_active")
     list_filter = ("club", "role", "academic_year", "is_active")
     search_fields = ("user__username", "user__first_name", "user__last_name", "user__email", "club__name")
@@ -58,6 +71,11 @@ class EventAdmin(admin.ModelAdmin):
     date_hierarchy = "start"
     readonly_fields = ("created_by", "submitted_at", "decided_by", "decided_at", "created_at", "updated_at")
     inlines = [ActivityInline]
+
+    def save_model(self, request, obj, form, change):
+        if "start" in form.changed_data and "academic_year" not in form.changed_data:
+            obj.set_academic_year()
+        super().save_model(request, obj, form, change)
 
     def has_delete_permission(self, request, obj=None):
         # Keep the permanent record: only drafts may be deleted.

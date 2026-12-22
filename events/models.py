@@ -1,12 +1,12 @@
 import os
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 from io import BytesIO
 
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
 
@@ -52,8 +52,52 @@ class AcademicYear(models.Model):
             AcademicYear.objects.exclude(pk=self.pk).update(is_current=False)
 
     @classmethod
+    def covering(cls, d):
+        """The year containing date d. If the years on record have run out, the
+        next one is created with the same start and end days as the last."""
+        year = cls.objects.filter(start_date__lte=d, end_date__gte=d).first()
+        if year:
+            return year
+        last = cls.objects.filter(start_date__lte=d).order_by("-start_date").first()
+        if last is None:
+            return None
+        n = d.year - last.start_date.year
+        if _shift_years(last.start_date, n) > d:
+            n -= 1
+        start, end = _shift_years(last.start_date, n), _shift_years(last.end_date, n)
+        # Not in the pattern (a holiday gap), or the admin already entered different dates.
+        if not start <= d <= end or cls.objects.filter(start_date__lte=end, end_date__gte=start).exists():
+            return None
+        name = str(start.year) if start.year == end.year else f"{start.year}-{end.year % 100:02d}"
+        year, created = cls.objects.get_or_create(name=name, defaults={"start_date": start, "end_date": end})
+        return year if created or year.start_date <= d <= year.end_date else None
+
+    @classmethod
+    def current(cls):
+        """The current year, moving on to the next one once it has ended."""
+        today = timezone.localdate()
+        flagged = cls.objects.filter(is_current=True).first()
+        if flagged and flagged.end_date >= today:
+            return flagged
+        year = cls.covering(today)
+        if year is None:
+            return flagged
+        year.is_current = True
+        year.save()
+        return year
+
+    @classmethod
     def for_date(cls, d):
-        return cls.objects.filter(start_date__lte=d, end_date__gte=d).first() or cls.objects.filter(is_current=True).first()
+        # Only look ahead one year, so a mistyped date cannot create a year such as 2062-63.
+        year = cls.covering(d) if d <= timezone.localdate() + timedelta(days=366) else None
+        return year or cls.objects.filter(start_date__lte=d, end_date__gte=d).first() or cls.current()
+
+
+def _shift_years(d, n):
+    try:
+        return d.replace(year=d.year + n)
+    except ValueError:  # 29 February
+        return date(d.year + n, 2, 28)
 
 
 class Venue(models.Model):
@@ -96,7 +140,7 @@ class Club(models.Model):
         return self.short_name or self.name
 
     def office_bearers(self):
-        return self.memberships.filter(is_active=True, role__in=Membership.BEARER_ROLES).select_related("user")
+        return self.memberships.in_force().filter(role__in=Membership.BEARER_ROLES).select_related("user")
 
     def overdue_reports(self):
         return [e for e in self.events.filter(status=Event.Status.APPROVED) if e.report_overdue]
@@ -107,6 +151,36 @@ class Club(models.Model):
         if self.email:
             emails.add(self.email)
         return sorted(emails)
+
+
+class MembershipQuerySet(models.QuerySet):
+    def in_force(self):
+        """Active memberships that count today.
+
+        Memberships last for their academic year, but a club's previous team carries
+        on until office bearers for a newer year are entered, so that nobody is
+        locked out on the first day of the year. Memberships without a year do
+        not expire; those for a future year do not count yet.
+        """
+        qs = self.filter(is_active=True)
+        current = AcademicYear.current()
+        if current is None:
+            return qs
+        # Inactive bearers are included on purpose: removing this year's president
+        # must not bring last year's back.
+        latest_team = (
+            Membership.objects.filter(
+                club=OuterRef("club"), role__in=Membership.BEARER_ROLES,
+                academic_year__start_date__lte=current.start_date,
+            )
+            .order_by("-academic_year__start_date")
+            .values("academic_year__start_date")[:1]
+        )
+        return qs.annotate(team_since=Subquery(latest_team)).filter(
+            Q(academic_year=None)
+            | Q(academic_year__start_date__lte=current.start_date)
+            & (Q(team_since=None) | Q(academic_year__start_date__gte=F("team_since")))
+        )
 
 
 class Membership(models.Model):
@@ -126,6 +200,8 @@ class Membership(models.Model):
     is_active = models.BooleanField(default=True)
     joined_on = models.DateField(default=timezone.localdate)
 
+    objects = MembershipQuerySet.as_manager()
+
     class Meta:
         ordering = ["club", "role", "user__first_name"]
         constraints = [
@@ -144,9 +220,9 @@ def clubs_managed_by(user):
     """Clubs where the user may create proposals and upload reports."""
     if not user.is_authenticated:
         return Club.objects.none()
+    mine = Membership.objects.in_force().filter(user=user, role__in=Membership.BEARER_ROLES)
     return Club.objects.filter(
-        Q(memberships__user=user, memberships__is_active=True, memberships__role__in=Membership.BEARER_ROLES)
-        | Q(faculty_coordinators=user),
+        Q(pk__in=mine.values("club")) | Q(faculty_coordinators=user),
         is_active=True,
     ).distinct()
 
@@ -155,9 +231,8 @@ def clubs_of(user):
     """Every club the user belongs to in any role."""
     if not user.is_authenticated:
         return Club.objects.none()
-    return Club.objects.filter(
-        Q(memberships__user=user, memberships__is_active=True) | Q(faculty_coordinators=user)
-    ).distinct()
+    mine = Membership.objects.in_force().filter(user=user)
+    return Club.objects.filter(Q(pk__in=mine.values("club")) | Q(faculty_coordinators=user)).distinct()
 
 
 # ===================================================================== events
@@ -345,9 +420,12 @@ class Event(models.Model):
             .select_related("club", "venue")
         )
 
+    def set_academic_year(self):
+        self.academic_year = AcademicYear.for_date(timezone.localtime(self.start).date())
+
     def save(self, *args, **kwargs):
         if not self.academic_year_id and self.start:
-            self.academic_year = AcademicYear.for_date(timezone.localtime(self.start).date())
+            self.set_academic_year()
         super().save(*args, **kwargs)
 
 
@@ -416,6 +494,18 @@ def compress_image(uploaded, max_edge):
     except Exception:
         uploaded.seek(0)
         return uploaded
+
+
+# ===================================================================== login protection
+class LoginFailure(models.Model):
+    """Recent wrong passwords (see events/login.py). Old rows are removed automatically."""
+
+    username = models.CharField(max_length=150)
+    ip = models.CharField(max_length=45, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["username", "ip"])]
 
 
 # ===================================================================== audit trail
