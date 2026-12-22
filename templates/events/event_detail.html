@@ -76,6 +76,13 @@
   </div>
 
   <div>
+    {% if show_checkin %}
+    <section class="card">
+      <h2>QR check-in{% if checkin_open %} <span class="badge ok">Open</span>{% endif %}</h2>
+      <p>{{ attendee_count }} checked in.</p>
+      <a class="btn secondary" style="width:100%" href="{% url 'checkin' event.pk %}">Open check-in</a>
+    </section>
+    {% endif %}
     {% if actions %}
     <section class="card action-box">
       <h2>{% if is_office %}Your decision{% else %}Actions{% endif %}</h2>

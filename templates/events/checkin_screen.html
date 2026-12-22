@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Check-in · {{ event.title }}{% endblock %}
+{% block body %}
+<div class="qr-screen">
+  <h1>{{ event.title }}</h1>
+  <p class="muted">Scan with your phone camera to check in</p>
+  <div id="qr" role="img" aria-label="QR code for check-in"><p class="muted">Loading the code…</p></div>
+  <p><strong id="count" style="font-size:2rem"></strong> checked in</p>
+  <p class="alert error" id="offline" hidden>Connection lost. The code may be out of date; trying again…</p>
+  <p class="muted" style="font-size:.85rem">The code changes every minute. <a href="{% url 'checkin' event.pk %}">Back to the list</a></p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var qr = document.getElementById("qr"), count = document.getElementById("count"), offline = document.getElementById("offline");
+  function load() {
+    fetch("{% url 'checkin_status' event.pk %}", { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok || r.redirected) throw 0; return r.json(); })
+      .then(function (d) {
+        if (!d.open) { location.href = "{% url 'checkin' event.pk %}"; return; }
+        qr.innerHTML = d.svg; count.textContent = d.count; offline.hidden = true;
+      })
+      .catch(function () { offline.hidden = false; });
+  }
+  load();
+  setInterval(load, 15000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) load(); });
+  if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () {});
+})();
+</script>
+{% endblock %}

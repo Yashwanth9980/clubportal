@@ -17,7 +17,8 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from . import workflow
+from . import attendance, workflow
+from .attendance import csv_safe
 from .forms import CommentForm, EventFilterForm, EventForm, PhotoUploadForm, ReportForm
 from .models import (
     AcademicYear, ActivityLog, Club, Event, EventReport, Membership, ReportPhoto,
@@ -129,13 +130,6 @@ def event_list(request):
     return render(request, "events/event_list.html", {"form": form, "page": page, "params": params.urlencode()})
 
 
-def _csv_safe(value):
-    """Stop Excel from running user-entered text such as "=HYPERLINK(...)" as a formula."""
-    if isinstance(value, str) and value.lstrip(" ").startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
-        return "'" + value
-    return value
-
-
 def _events_csv(qs):
     resp = HttpResponse(content_type="text/csv")
     resp["Content-Disposition"] = f'attachment; filename="club-events-{timezone.localdate():%Y%m%d}.csv"'
@@ -147,7 +141,7 @@ def _events_csv(qs):
     ])
     for e in qs.select_related("report").order_by("start"):
         r = getattr(e, "report", None)
-        w.writerow([_csv_safe(v) for v in (
+        w.writerow([csv_safe(v) for v in (
             e.pk, str(e.academic_year or ""), e.club.name, e.title, e.get_event_type_display(),
             timezone.localtime(e.start).strftime("%Y-%m-%d %H:%M"), timezone.localtime(e.end).strftime("%Y-%m-%d %H:%M"),
             e.venue_label, e.get_audience_display(), e.resource_person, e.display_status, e.expected_participants,
@@ -232,6 +226,10 @@ def event_detail(request, pk):
         "comment_form": CommentForm(),
         "is_office": office,
     }
+    if attendance.can_see_list(user, event) and event.status in Event.PUBLIC_STATUSES:
+        ctx["attendee_count"] = event.attendees.count()
+        ctx["checkin_open"] = attendance.is_open(event)
+        ctx["show_checkin"] = ctx["attendee_count"] or (event.status == S.APPROVED and attendance.can_run(user, event))
     if office or workflow.can_manage(user, event):
         ctx["clashes"] = event.clashes()
         ctx["same_day"] = event.same_day_events()[:8]
@@ -265,7 +263,12 @@ def report_edit(request, pk):
         return redirect(event)
     report = getattr(event, "report", None)
     initial = {} if report else {"held_on": timezone.localtime(event.start).date(), "actual_participants": event.expected_participants}
+    checked_in = attendance.counts(event)
+    if checked_in["total"] and not report:
+        initial.update(actual_participants=checked_in["total"], external_participants=checked_in["outside"])
     form = ReportForm(request.POST or None, request.FILES or None, instance=report, initial=initial)
+    if checked_in["total"]:
+        form.fields["attendance_file"].required = False  # made from the check-in list
     photo_form = PhotoUploadForm(request.POST or None, request.FILES or None)
     max_photos = RULES["MAX_REPORT_PHOTOS"]
     if request.method == "POST" and form.is_valid() and photo_form.is_valid():
@@ -276,7 +279,10 @@ def report_edit(request, pk):
         else:
             report = form.save(commit=False)
             report.event = event
+            if "attendance_file" in form.changed_data:
+                report.attendance_generated = False
             report.save()
+            attendance.sync_report(report)
             for f in new_photos:
                 ReportPhoto.objects.create(report=report, image=f)
             workflow.log_activity(event, request.user, "Saved report", f"{len(new_photos)} photo(s) added" if new_photos else "")
@@ -292,7 +298,7 @@ def report_edit(request, pk):
             return redirect("report_edit", pk=event.pk)
     return render(request, "events/report_form.html", {
         "event": event, "form": form, "photo_form": photo_form, "report": report,
-        "photos": report.photos.all() if report else [], "rules": RULES,
+        "photos": report.photos.all() if report else [], "rules": RULES, "checked_in": checked_in,
     })
 
 

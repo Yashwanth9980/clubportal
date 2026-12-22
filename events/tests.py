@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from datetime import date, datetime, timedelta
 from io import BytesIO, StringIO
 from unittest import mock
@@ -18,9 +19,9 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import workflow
+from . import attendance, workflow
 from .models import (
-    AcademicYear, ActivityLog, Club, Event, EventReport, LoginFailure, Membership, ReportPhoto, Roles, Venue,
+    AcademicYear, ActivityLog, Attendee, Club, Event, EventReport, LoginFailure, Membership, ReportPhoto, Roles, Venue,
     clubs_managed_by, clubs_of,
 )
 
@@ -470,3 +471,134 @@ class PasswordResetTests(TestCase):
         self.assertEqual(self.client.get(reverse("people")).status_code, 403)
         self.client.force_login(self.admin)
         self.assertEqual(self.reset(self.office).status_code, 200)
+
+
+@override_settings(MEDIA_ROOT=TMP_MEDIA)
+class CheckInTests(TestCase):
+    def setUp(self):
+        call_command("setup_portal", stdout=StringIO())
+        U = get_user_model()
+        self.club = Club.objects.create(name="Drone Club")
+        self.pres, self.member, self.viewer, self.outsider = (U.objects.create_user(n) for n in ("pres", "member", "viewer", "outsider"))
+        Membership.objects.create(user=self.pres, club=self.club, role="president")
+        Membership.objects.create(user=self.member, club=self.club, role="member")
+        self.viewer.groups.add(Group.objects.get(name=Roles.VIEWER))
+        now = timezone.now()
+        self.event = Event.objects.create(club=self.club, title="Fly", description="d", audience="open", status="approved",
+                                          start=now - timedelta(hours=1), end=now + timedelta(hours=1), checkin_open=True)
+        self.asha = {"kind": "student", "name": " Asha  Rao ", "roll": "1ay21 cs-001", "department": "Data Science", "year": "2", "email": "asha@x.org"}
+        self.ravi = {"kind": "visitor", "name": "Ravi", "roll": "22", "college": "R.V. College", "email": "r@x.org", "phone": "+91 98765 43210"}
+
+    def scan(self, **answers):
+        """Scan with a new phone and send the form."""
+        phone = self.client_class()
+        url = reverse("checkin_form", args=[self.event.pk, attendance.current_code(self.event)])
+        page = phone.get(url)
+        return phone, url, phone.post(url, {"scan": page.context["scan"], **answers}) if "scan" in page.context else page
+
+    def test_people_check_in_once(self):
+        phone, url, resp = self.scan(**self.asha)
+        self.assertContains(resp, "checked in, Asha Rao")
+        a = Attendee.objects.get()
+        self.assertEqual((a.roll, a.name), ("1AY21CS001", "Asha Rao"))
+        self.assertContains(phone.get(url), "checked in, Asha Rao")  # same phone again
+        self.assertContains(self.scan(**self.asha)[2], "already on the list")
+        self.scan(**self.ravi)
+        self.assertContains(self.scan(**{**self.ravi, "college": "RV college"})[2], "already on the list")
+        self.assertEqual(Attendee.objects.get(kind="visitor").phone, "9876543210")
+        self.assertEqual(attendance.counts(self.event), {"total": 2, "outside": 1})
+
+    def test_required_answers(self):
+        for answers, field in (({**self.asha, "email": ""}, "email"), ({**self.asha, "roll": ""}, "roll"), ({**self.ravi, "phone": ""}, "phone"),
+                               ({**self.ravi, "phone": "123"}, "phone"), ({**self.ravi, "college": ""}, "college"),
+                               ({"kind": "guest", "name": "G", "college": "ISRO", "email": "g@x.org"}, "phone")):
+            self.assertIn(field, self.scan(**answers)[2].context["form"].errors)
+        self.event.audience = "internal"
+        self.event.save()
+        self.assertIn("kind", self.scan(**self.ravi)[2].context["form"].errors)
+        self.assertFalse(Attendee.objects.exists())
+
+    def test_codes_expire(self):
+        c, now = self.client_class(), time.time()
+        url = reverse("checkin_form", args=[self.event.pk, attendance.current_code(self.event)])
+        scan = c.get(url).context["scan"]
+        with mock.patch("time.time", return_value=now + 130):
+            self.assertContains(c.get(url), "expired", status_code=403)
+            self.assertContains(c.post(url, {"scan": scan, **self.asha}), "checked in")  # time to fill in the form
+        with mock.patch("time.time", return_value=now + 16 * 60):
+            self.assertEqual(self.client_class().post(url, {"scan": scan, **self.ravi}).status_code, 403)
+        self.assertEqual(self.client_class().post(url, {"scan": "forged", **self.ravi}).status_code, 403)
+
+    def test_closed_check_in_reveals_nothing(self):
+        for change in ({"checkin_open": False}, {"status": "cancelled"}, {"end": timezone.now() - timedelta(hours=4)}):
+            Event.objects.filter(pk=self.event.pk).update(**{"checkin_open": True, "status": "approved", "end": self.event.end, **change})
+            resp = self.scan()[2]
+            self.assertEqual(resp.status_code, 404)
+            self.assertNotContains(resp, "Fly", status_code=404)
+
+    def test_who_sees_what(self):
+        self.scan(**self.ravi)
+        pages = [reverse(n, args=[self.event.pk]) for n in ("checkin", "checkin_screen", "checkin_status", "attendees_csv")]
+        for user, codes in ((self.pres, [200] * 4), (self.viewer, [200, 403, 403, 403]), (self.member, [403] * 4), (self.outsider, [403] * 4)):
+            self.client.force_login(user)
+            self.assertEqual([self.client.get(p).status_code for p in pages], codes)
+        self.client.force_login(self.viewer)
+        self.assertNotContains(self.client.get(pages[0]), "9876543210")
+        self.assertEqual(self.client.post(pages[0], self.asha).status_code, 403)
+        self.client.force_login(self.pres)
+        self.assertContains(self.client.get(pages[0]), "9876543210")
+        self.assertIn("<svg", self.client.get(pages[2]).json()["svg"])
+
+    def test_club_corrects_the_list(self):
+        self.client.force_login(self.pres)
+        url = reverse("checkin", args=[self.event.pk])
+        self.client.post(url, {**self.asha, "email": ""})
+        a = Attendee.objects.get()
+        self.assertEqual(a.added_by, self.pres)
+        self.assertFalse(ActivityLog.objects.filter(comment__contains="Asha").exists())
+        remove = reverse("attendee_remove", args=[self.event.pk, a.pk])
+        Event.objects.filter(pk=self.event.pk).update(status="report_submitted")
+        self.assertEqual(self.client.post(remove).status_code, 403)
+        Event.objects.filter(pk=self.event.pk).update(status="report_returned")
+        self.client.post(remove)
+        self.assertFalse(Attendee.objects.exists())
+
+    def test_start_only_around_the_event(self):
+        self.client.force_login(self.pres)
+        switch = reverse("checkin_switch", args=[self.event.pk])
+        self.client.post(switch, {"open": "0"})
+        self.event.refresh_from_db()
+        self.assertFalse(self.event.checkin_open)
+        Event.objects.filter(pk=self.event.pk).update(start=timezone.now() + timedelta(hours=4), end=timezone.now() + timedelta(hours=5))
+        self.client.post(switch, {"open": "1"})
+        self.event.refresh_from_db()
+        self.assertFalse(self.event.checkin_open)
+
+    def test_list_becomes_the_attendance_sheet(self):
+        self.scan(**{**self.asha, "name": "=Asha"})
+        self.scan(**self.ravi)
+        Event.objects.filter(pk=self.event.pk).update(end=timezone.now() - timedelta(minutes=5))
+        self.client.force_login(self.pres)
+        url = reverse("report_edit", args=[self.event.pk])
+        initial = self.client.get(url).context["form"].initial
+        self.assertEqual((initial["actual_participants"], initial["external_participants"]), (2, 1))
+        data = {"held_on": timezone.localdate().isoformat(), "actual_participants": 2, "external_participants": 1, "summary": "s", "outcomes": "o",
+                "actual_expenditure": 0, "photos": [jpeg("a.jpg"), jpeg("b.jpg"), jpeg("c.jpg")]}
+        self.client.post(url, data)
+        report = EventReport.objects.get()
+        text = report.attendance_file.read().decode("utf-8-sig")
+        self.assertIn("'=Asha", text)
+        self.assertNotIn("9876543210", text)
+        self.assertNotIn("@x.org", text)
+
+        # a correction after saving still reaches the office
+        Attendee.objects.filter(kind="visitor").delete()
+        workflow.perform(self.pres, self.event, "submit_report")
+        report = EventReport.objects.get()
+        self.assertNotIn("Ravi", report.attendance_file.read().decode("utf-8-sig"))
+
+        # the club's own sheet is never replaced
+        Event.objects.update(status="report_returned")
+        data.pop("photos")
+        self.client.post(url, {**data, "attendance_file": SimpleUploadedFile("own.pdf", b"%PDF own"), "submit": "1"})
+        self.assertEqual(EventReport.objects.get().attendance_file.read(), b"%PDF own")

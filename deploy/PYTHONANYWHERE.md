@@ -25,7 +25,7 @@ Open the **Consoles** tab and click **Bash**. Paste these lines one at a time an
 ```bash
 unzip -q club-event-portal.zip
 mkvirtualenv portal --python=python3.12
-pip install "Django>=5.2,<5.3" whitenoise Pillow
+pip install "Django>=5.2,<5.3" whitenoise Pillow segno
 cd ~/clubportal
 cp deploy/pythonanywhere.env .env
 sed -i "s/USERNAME/$USER/g" .env
@@ -55,7 +55,7 @@ If `python3.12` isn't available, use the newest Python 3 offered (3.10 to 3.13 a
    from django.core.wsgi import get_wsgi_application
    application = get_wsgi_application()
    ```
-5. Under **Security**, set **Force HTTPS** to **Enabled**.
+5. Under **Security**, set **Force HTTPS** to **Enabled**. Leave **Password protection** disabled once people use the portal: it would also ask everyone who scans a check-in QR code for a password.
 6. Click the green **Reload** button at the top.
 
 Open `https://USERNAME.pythonanywhere.com` and log in with your admin account.
@@ -87,6 +87,7 @@ Then click **Reload** on the Web tab.
 After changing the code, first update the database and styling:
 ```bash
 workon portal && cd ~/clubportal
+pip install segno
 python manage.py migrate && python manage.py collectstatic --noinput
 ```
 Then (or after changing only `.env`) click **Reload** on the Web tab.

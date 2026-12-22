@@ -19,7 +19,7 @@ from .models import LoginFailure, Roles, TemporaryPassword
 
 # No 0/o, 1/l/i: these get mixed up when read out or copied by hand.
 ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
-ALLOWED_VIEWS = {"password_change", "logout", "manifest", "service_worker", "offline"}
+ALLOWED_VIEWS = {"password_change", "logout", "manifest", "service_worker", "offline", "checkin_form"}
 
 
 def resettable_users(user):
