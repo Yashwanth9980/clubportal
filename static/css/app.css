@@ -182,12 +182,15 @@ fieldset { border: 0; padding: 0; margin: 0; }
   .filters { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 720px) {
-  .menu-toggle { display: block; margin-left: auto; }
+  .menu-toggle { display: block; margin-left: auto; min-width: 44px; min-height: 44px; }
+  .topbar .inner { padding-top: .25rem; padding-bottom: .25rem; }
   .topbar .inner { flex-wrap: wrap; }
   .nav, .user-menu { display: none; width: 100%; }
-  .topbar.open .nav { display: flex; flex-direction: column; }
+  .topbar.open .nav { display: flex; flex-direction: column; flex: 1 0 100%; }
+  .nav a { padding: .65rem .7rem; }
+  .user-menu a, .user-menu button { padding: .5rem .3rem; }
   .topbar.open .user-menu { display: flex; padding: .5rem .7rem .3rem; border-top: 1px solid rgba(255,255,255,.15); }
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
   .kv { grid-template-columns: 1fr; gap: .1rem; }
   .kv dd { margin-bottom: .5rem; }
   .cal { display: none; }
@@ -195,4 +198,24 @@ fieldset { border: 0; padding: 0; margin: 0; }
   .list li { flex-direction: column; align-items: flex-start; }
   h1 { font-size: 1.3rem; }
   main { padding-top: 1rem; }
+  .btn.small { min-height: 40px; }
+  input[type=file] { padding: .5rem 0; max-width: 100%; }
+  /* iPhones zoom the page when a field with text under 16px is tapped.
+     "!important" is needed to win over the input[type=...] rules above. */
+  input:not([type=file]), select, textarea { font-size: 16px !important; }
+}
+/* Each table row becomes a card, so no column is hidden off-screen.
+   "screen" keeps printed reports as normal tables. */
+@media screen and (max-width: 720px) {
+  table.cards, .cards tbody, .cards tr, .cards td { display: block; }
+  .cards thead { display: none; }
+  .cards tr { padding: .8rem 0; border-bottom: 1px solid var(--line); }
+  .cards tr:first-child { padding-top: 0; }
+  .cards tr:last-child { border-bottom: 0; padding-bottom: 0; }
+  .cards td, .cards td.num { border: 0; padding: .12rem 0; text-align: left; overflow-wrap: anywhere; }
+  .cards td:first-child { font-weight: 600; }
+  .cards td[data-label] { position: relative; padding-left: 6.6rem; }
+  .cards td[data-label]::before { content: attr(data-label); position: absolute; left: 0; color: var(--muted); font-size: .85rem; }
+  .cards td:empty { display: none; }
+  .cards td .btn { width: 100%; margin-top: .4rem; }
 }

@@ -13,16 +13,16 @@
   <div class="btn-row"><button class="btn">Filter</button><a href="{% url 'event_list' %}" class="btn secondary">Clear</a></div>
 </form>
 <div class="card">
-  <div class="table-wrap"><table>
+  <div class="table-wrap"><table class="cards">
     <thead><tr><th>Event</th><th>Club</th><th>Date</th><th>Venue</th><th>Status</th></tr></thead>
     <tbody>
       {% for e in page %}
       <tr>
         <td><a href="{{ e.get_absolute_url }}"><strong>{{ e.title }}</strong></a><br><small>{{ e.get_event_type_display }}</small></td>
-        <td>{{ e.club.display_name }}</td>
-        <td style="white-space:nowrap">{{ e.start|date:"d M Y" }}<br><small>{{ e.start|date:"h:i A" }}</small></td>
-        <td>{{ e.venue_label }}</td>
-        <td>{% include "events/_status.html" %}</td>
+        <td data-label="Club">{{ e.club.display_name }}</td>
+        <td style="white-space:nowrap" data-label="Date">{{ e.start|date:"d M Y" }}<br><small>{{ e.start|date:"h:i A" }}</small></td>
+        <td data-label="Venue">{{ e.venue_label }}</td>
+        <td data-label="Status">{% include "events/_status.html" %}</td>
       </tr>
       {% empty %}<tr><td colspan="5" class="empty">No events match these filters.</td></tr>{% endfor %}
     </tbody>
