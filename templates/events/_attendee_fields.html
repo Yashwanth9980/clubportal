@@ -1,0 +1,31 @@
+{% comment %}Questions for one attendee. Without JavaScript all of them are shown.{% endcomment %}
+{% if form.non_field_errors %}<div class="alert error">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>{% endif %}
+<div class="form-grid" id="attendee-fields">
+  {% if form.outsiders %}
+  <fieldset class="field full"><legend style="font-weight:600;margin-bottom:.4rem">{% if by_hand %}Who is it?{% else %}Who are you?{% endif %}</legend>
+    <div class="choices">{% for r in form.kind %}<label>{{ r.tag }} {{ r.choice_label }}</label>{% endfor %}</div>
+  </fieldset>
+  {% else %}<input type="hidden" name="kind" value="student">{% endif %}
+  {% with field=form.name full=True %}{% include "events/_field.html" %}{% endwith %}
+  <div data-for="visitor guest" class="full">{% with field=form.college %}{% include "events/_field.html" %}{% endwith %}</div>
+  <div data-for="student visitor" class="full">{% with field=form.roll %}{% include "events/_field.html" %}{% endwith %}</div>
+  <div data-for="student">{% with field=form.department %}{% include "events/_field.html" %}{% endwith %}</div>
+  <div data-for="student">{% with field=form.year %}{% include "events/_field.html" %}{% endwith %}</div>
+  {% with field=form.email full=True %}{% include "events/_field.html" %}{% endwith %}
+  <div data-for="visitor guest" class="full">{% with field=form.phone %}{% include "events/_field.html" %}{% endwith %}</div>
+</div>
+<datalist id="colleges">{% for c in colleges %}<option value="{{ c }}">{% endfor %}</datalist>
+<script>
+(function () {
+  var box = document.getElementById("attendee-fields");
+  function show() {
+    var picked = box.querySelector("input[name=kind]:checked"), kind = picked ? picked.value : "student";
+    box.querySelectorAll("[data-for]").forEach(function (d) { d.hidden = d.dataset.for.split(" ").indexOf(kind) < 0; });
+    var label = document.querySelector("label[for=id_roll]"), college = document.querySelector("label[for=id_college]");
+    label.firstChild.data = kind === "visitor" ? "Roll number or USN " : "USN ";
+    college.firstChild.data = kind === "guest" ? "Organisation " : "College name ";
+  }
+  box.addEventListener("change", show);
+  show();
+})();
+</script>

@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from .login import AdminLoginForm
-from .models import AcademicYear, ActivityLog, Club, Event, EventReport, Membership, ReportPhoto, Venue
+from .models import AcademicYear, ActivityLog, Attendee, Club, Department, Event, EventReport, Membership, ReportPhoto, Venue
 
 
 @admin.register(AcademicYear)
@@ -18,6 +18,22 @@ class VenueAdmin(admin.ModelAdmin):
 
 
 admin.site.login_form = AdminLoginForm
+
+
+@admin.register(Department)
+class DepartmentAdmin(admin.ModelAdmin):
+    list_display = ("name", "is_active")
+    list_editable = ("is_active",)
+
+
+@admin.register(Attendee)
+class AttendeeAdmin(admin.ModelAdmin):
+    """For finding, correcting or erasing a person's data on request."""
+
+    list_display = ("name", "roll", "kind", "college", "event", "created_at")
+    list_filter = ("kind",)
+    search_fields = ("name", "roll", "email", "phone", "event__title")
+    raw_id_fields = ("event",)
 
 
 class CurrentYearDefault:

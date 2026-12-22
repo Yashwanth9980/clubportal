@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Check-in · {{ event.title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Check-in</h1><span class="muted">{{ event.title }} · {{ event.club.name }} · {{ event.start|date:"d M Y, h:i A" }}</span></div>
+  <a class="btn secondary" href="{{ event.get_absolute_url }}">Back to event</a>
+</div>
+{% if manage %}
+<div class="card">
+  {% if is_open %}
+  <h2>Check-in is open</h2>
+  <div class="btn-row">
+    <a class="btn" href="{% url 'checkin_screen' event.pk %}">Show QR code</a>
+    <form method="post" action="{% url 'checkin_switch' event.pk %}" data-confirm="Stop check-in? You can start it again.">{% csrf_token %}<button class="btn bad" name="open" value="0">Stop check-in</button></form>
+  </div>
+  {% elif can_open %}
+  <h2>Check-in is closed</h2>
+  <p>Start it and show the QR code on the projector or a phone. Participants scan it and fill in a short form; they need no account.</p>
+  <form method="post" action="{% url 'checkin_switch' event.pk %}">{% csrf_token %}<button class="btn ok" name="open" value="1">Start check-in</button></form>
+  {% elif event.status == "approved" and not event.has_ended %}
+  <h2>Not yet</h2><p style="margin:0">You can start check-in from <strong>{{ opens_at|date:"d M Y, h:i A" }}</strong>, 3 hours before the event.</p>
+  {% else %}
+  <h2>Check-in is closed</h2><p style="margin:0">It runs only for approved events, on the day of the event.</p>
+  {% endif %}
+</div>
+{% endif %}
+<div class="card">
+  <div class="card-head"><h2>{{ counts.total }} checked in{% if counts.outside %} <small>({{ counts.outside }} from outside)</small>{% endif %}</h2>
+    {% if manage and attendees %}<a class="btn small secondary" href="{% url 'attendees_csv' event.pk %}">Download Excel (CSV)</a>{% endif %}</div>
+  <div class="table-wrap"><table class="cards">
+    <thead><tr><th>Name</th><th>USN / roll no.</th><th>From</th>{% if manage %}<th>Contact</th>{% endif %}<th>Time</th>{% if form %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+      {% for a in attendees %}
+      <tr>
+        <td><strong>{{ a.name }}</strong>{% if a.added_by_id %} <small>added by hand</small>{% endif %}</td>
+        <td data-label="USN / roll">{{ a.roll|default:"—" }}</td>
+        <td data-label="From">{% if a.kind == "student" %}{{ a.department }}, {{ a.get_year_display }}{% else %}{{ a.college }} <span class="chip">{{ a.short_kind }}</span>{% endif %}</td>
+        {% if manage %}<td data-label="Contact">{{ a.email }}{% if a.email and a.phone %}<br>{% endif %}{{ a.phone }}{% if not a.email and not a.phone %}—{% endif %}</td>{% endif %}
+        <td data-label="Time">{{ a.created_at|date:"h:i A" }}</td>
+        {% if form %}<td><form method="post" action="{% url 'attendee_remove' event.pk a.pk %}" data-confirm="Remove {{ a.name }} from the list?">{% csrf_token %}<button class="btn small secondary">Remove</button></form></td>{% endif %}
+      </tr>
+      {% empty %}<tr><td colspan="6" class="empty">Nobody has checked in yet.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% if form %}
+<details class="card"{% if form.errors %} open{% endif %}>
+  <summary style="font-weight:600;cursor:pointer">Add someone by hand</summary>
+  <p class="muted" style="margin-top:.6rem">For people without a phone. Email and phone number are optional here.</p>
+  <form method="post">{% csrf_token %}{% include "events/_attendee_fields.html" with by_hand=True %}<button class="btn" style="margin-top:1rem">Add to list</button></form>
+</details>
+{% endif %}
+{% endblock %}

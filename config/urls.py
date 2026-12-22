@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from events import views
+from events import checkin, views
 from events.login import LoginForm
 from events.passwords import ChangePasswordView
 
@@ -17,6 +17,13 @@ urlpatterns = [
     path("events/<int:pk>/edit/", views.event_edit, name="event_edit"),
     path("events/<int:pk>/report/", views.report_edit, name="report_edit"),
     path("events/<int:pk>/do/<slug:action>/", views.event_action, name="event_action"),
+    path("events/<int:pk>/checkin/", checkin.checkin, name="checkin"),
+    path("events/<int:pk>/checkin/switch/", checkin.checkin_switch, name="checkin_switch"),
+    path("events/<int:pk>/checkin/screen/", checkin.checkin_screen, name="checkin_screen"),
+    path("events/<int:pk>/checkin/status/", checkin.checkin_status, name="checkin_status"),
+    path("events/<int:pk>/checkin/attendees.csv", checkin.attendees_csv, name="attendees_csv"),
+    path("events/<int:pk>/checkin/<int:attendee_pk>/remove/", checkin.attendee_remove, name="attendee_remove"),
+    path("c/<int:pk>/<str:code>/", checkin.checkin_form, name="checkin_form"),  # public, short for the QR code
     path("photos/<int:pk>/delete/", views.photo_delete, name="photo_delete"),
     path("calendar/", views.calendar_view, name="calendar"),
     path("clubs/", views.club_list, name="club_list"),

@@ -19,6 +19,7 @@ from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 
+from .attendance import sync_report
 from .models import ActivityLog, Event, Roles, clubs_managed_by, is_office
 
 log = logging.getLogger(__name__)
@@ -156,6 +157,8 @@ def perform(user, event, key, comment=""):
             raise WorkflowError(" ".join(problems))
         event.submitted_at = timezone.now()
     elif key == "submit_report":
+        if hasattr(event, "report"):
+            sync_report(event.report)  # include corrections made to the list since the report was saved
         problems = report_problems(event)
         if problems:
             raise WorkflowError(" ".join(problems))

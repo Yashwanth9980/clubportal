@@ -221,6 +221,14 @@ Edit these lines in `.env`, then run `docker compose up -d`:
 
 ## 9. Everyday admin tasks
 
+### QR check-in at events
+1. On the day (from 3 hours before the start), the club opens the event → **Open check-in** → **Start check-in** and shows the QR code on a projector or phone.
+2. Participants scan it and fill in a short form. They need no account. Visitors from other colleges can check in when the proposal's audience is *Open to outside participants*; anyone else can be added by hand.
+3. The code changes every minute, so a forwarded link soon stops working, and each phone and each USN can check in once.
+4. The list becomes the attendance sheet in the event report. Emails and phone numbers are left out of that sheet; only the club's office bearers and coordinators and the office can see them.
+
+Edit the departments offered on the form in Admin → Departments. To erase someone's data on request, use Admin → Attendees.
+
 | Task | How |
 |---|---|
 | Give someone Student Welfare Office access | Admin → Users → select user → Groups: *Student Welfare Office* (and tick *Staff status* if they need the Admin screen) |

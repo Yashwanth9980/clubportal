@@ -25,6 +25,7 @@
   </div>
   <div class="card">
     <h2>Documents</h2>
+    {% if checked_in.total %}<div class="alert info">{{ checked_in.total }} people checked in with the QR code. Their list is attached as the attendance sheet automatically. Upload a file only if you want to use your own sheet instead.</div>{% endif %}
     <div class="form-grid">
       {% with field=form.attendance_file %}{% include "events/_field.html" %}{% endwith %}
       {% with field=form.bills_file %}{% include "events/_field.html" %}{% endwith %}

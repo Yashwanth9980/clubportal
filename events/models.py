@@ -1,4 +1,5 @@
 import os
+import re
 import uuid
 from datetime import date, timedelta
 from io import BytesIO
@@ -322,6 +323,7 @@ class Event(models.Model):
 
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)
     office_remarks = models.TextField(blank=True)
+    checkin_open = models.BooleanField(default=False, editable=False)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
     submitted_at = models.DateTimeField(null=True, blank=True)
     decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -440,6 +442,7 @@ class EventReport(models.Model):
     actual_expenditure = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     social_links = models.TextField(blank=True, help_text="Links to social media posts, one per line.")
     attendance_file = models.FileField(upload_to=attendance_path, help_text="Attendance sheet (PDF, Excel or image).")
+    attendance_generated = models.BooleanField(default=False, editable=False)  # made from the QR check-in list
     bills_file = models.FileField(upload_to=bills_path, blank=True, help_text="Bills and receipts in one PDF (if money was spent).")
     submitted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
     submitted_at = models.DateTimeField(null=True, blank=True)
@@ -494,6 +497,71 @@ def compress_image(uploaded, max_edge):
     except Exception:
         uploaded.seek(0)
         return uploaded
+
+
+# ===================================================================== QR check-in
+class Department(models.Model):
+    """Choices on the check-in form. Edit the list in Admin."""
+
+    name = models.CharField(max_length=80, unique=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Attendee(models.Model):
+    """A person who attended an event. They have no account in the portal."""
+
+    class Kind(models.TextChoices):
+        STUDENT = "student", "Student of our college"
+        VISITOR = "visitor", "Student of another college"
+        GUEST = "guest", "Guest"
+
+    class Year(models.TextChoices):
+        FIRST = "1", "1st year"
+        SECOND = "2", "2nd year"
+        THIRD = "3", "3rd year"
+        FOURTH = "4", "4th year"
+        OTHER = "pg", "Postgraduate / other"
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="attendees")
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.STUDENT)
+    name = models.CharField("Full name", max_length=120)
+    roll = models.CharField("USN", max_length=40, blank=True)
+    department = models.CharField(max_length=80, blank=True)  # text, so renaming a department keeps old lists
+    year = models.CharField(max_length=2, choices=Year.choices, blank=True)
+    college = models.CharField("College name", max_length=150, blank=True)
+    email = models.EmailField(blank=True)
+    phone = models.CharField("Phone number", max_length=20, blank=True)
+    identity = models.CharField(max_length=200, editable=False)
+    added_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, editable=False, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        constraints = [models.UniqueConstraint(fields=["event", "identity"], name="one_checkin_per_person")]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def short_kind(self):
+        return {"visitor": "Visitor", "guest": "Guest"}.get(self.kind, "")
+
+    def save(self, *args, **kwargs):
+        def key(text):
+            return re.sub(r"\W", "", text.casefold())
+
+        # What makes a person unique at one event. "R.V. College" equals "RV college".
+        self.identity = {
+            self.Kind.STUDENT: f"s:{self.roll}",
+            self.Kind.VISITOR: f"v:{key(self.college)}:{self.roll}",
+        }.get(self.kind, f"g:{key(self.name)[:90]}:{key(self.college)[:90]}")[:200]
+        super().save(*args, **kwargs)
 
 
 # ===================================================================== login protection

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Check in{% if event %} · {{ event.title }}{% endif %}{% endblock %}
+{% block body %}
+<main style="max-width:520px">
+  <div class="brand" style="color:var(--brand-dark);margin-bottom:1rem"><span class="logo" style="background:var(--brand-dark);color:#fff">C</span>{{ PORTAL.SITE_NAME }}</div>
+  <div class="card">
+    {% if event %}<h1>{{ event.title }}</h1><p class="muted">{{ event.club.name }} · {{ event.start|date:"d M Y" }}</p>{% endif %}
+    {% if problem %}
+    <div class="alert warning" style="margin:0">{{ problem }}</div>
+    {% elif done %}
+    <div class="alert success" style="margin:0"><strong style="font-size:1.15rem">You're checked in, {{ done.name }}.</strong><br>You can close this page.</div>
+    {% else %}
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="scan" value="{{ scan }}">
+      {% include "events/_attendee_fields.html" %}
+      <button class="btn" style="width:100%;margin-top:1.1rem">Check in</button>
+    </form>
+    <p class="muted" style="font-size:.82rem;margin:1rem 0 0">Used only for this event's attendance record. Your email and phone number are visible only to the organising club and the {{ PORTAL.OFFICE_NAME }}.</p>
+    {% endif %}
+  </div>
+</main>
+{% endblock %}
