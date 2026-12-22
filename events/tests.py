@@ -411,3 +411,62 @@ class SecurityTests(TestCase):
             self.assertFalse(sent.is_set())
             release.set()
             self.assertTrue(sent.wait(10))
+
+    def test_dry_run_import_saves_nothing(self):
+        AcademicYear.objects.create(name="2020-21", start_date=date(2020, 7, 1), end_date=date(2021, 6, 30), is_current=True)
+        with tempfile.NamedTemporaryFile("w", suffix=".csv") as f:
+            f.write("club,role,username\nAI Club,president,ravi\n")
+            f.flush()
+            call_command("import_members", f.name, "--dry-run", stdout=StringIO())
+        self.assertEqual([(y.name, y.is_current) for y in AcademicYear.objects.all()], [("2020-21", True)])
+        self.assertFalse(Group.objects.exists() or Club.objects.exists())
+
+
+class PasswordResetTests(TestCase):
+    def setUp(self):
+        U = get_user_model()
+        group = Group.objects.create(name=Roles.OFFICE)
+        self.office = U.objects.create_user("office", password="pw12345678", is_staff=True)
+        self.office2 = U.objects.create_user("office2", password="pw12345678")
+        self.office.groups.add(group)
+        self.office2.groups.add(group)
+        self.admin = U.objects.create_superuser("root", password="pw12345678")
+        self.ravi = U.objects.create_user("Ravi", password="forgotten-1", first_name="Ravi", last_name="Kumar")
+
+    def reset(self, person):
+        return self.client.post(reverse("person_reset", args=[person.pk]))
+
+    def test_full_reset(self):
+        old_session = self.client_class()
+        old_session.force_login(self.ravi)
+        LoginFailure.objects.create(username="ravi", ip="127.0.0.1")
+        self.client.force_login(self.office)
+        self.assertContains(self.client.get(reverse("people") + "?q=ravi kum"), "Reset password</button>")
+        resp = self.reset(self.ravi)
+        temp = resp.context["password"]
+        self.assertContains(resp, temp)
+        self.assertIn("no-store", resp["Cache-Control"])
+        self.assertFalse(LoginFailure.objects.exists())
+        self.assertEqual(old_session.get("/").status_code, 302)  # logged out everywhere
+
+        c = self.client_class()
+        self.assertFalse(c.login(username="Ravi", password="forgotten-1"))
+        c.post("/login/", {"username": "Ravi", "password": temp})
+        for path in ("/", "/events/", "/files/x.pdf"):
+            self.assertRedirects(c.get(path), reverse("password_change"))
+        same = {"old_password": temp, "new_password1": temp, "new_password2": temp}
+        self.assertContains(c.post(reverse("password_change"), same), "different from the current one")
+        self.assertRedirects(c.get("/"), reverse("password_change"))
+        c.post(reverse("password_change"), {"old_password": temp, "new_password1": "my-own-pass-9", "new_password2": "my-own-pass-9"})
+        self.assertEqual(c.get("/").status_code, 200)
+
+    def test_who_may_reset_whom(self):
+        self.client.force_login(self.office)
+        for person in (self.office, self.office2, self.admin):
+            self.assertEqual(self.reset(person).status_code, 404)
+        self.assertEqual(self.client.get(reverse("person_reset", args=[self.ravi.pk])).status_code, 405)
+        self.client.force_login(self.ravi)
+        self.assertEqual(self.reset(self.office).status_code, 403)
+        self.assertEqual(self.client.get(reverse("people")).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.reset(self.office).status_code, 200)

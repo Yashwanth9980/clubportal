@@ -508,6 +508,13 @@ class LoginFailure(models.Model):
         indexes = [models.Index(fields=["username", "ip"])]
 
 
+class TemporaryPassword(models.Model):
+    """Marks a user whose password was reset and who must now choose a new one."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 # ===================================================================== audit trail
 class ActivityLog(models.Model):
     """Permanent record of every action. Never edited or deleted by the app."""

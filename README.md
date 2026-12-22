@@ -224,7 +224,8 @@ Edit these lines in `.env`, then run `docker compose up -d`:
 | Task | How |
 |---|---|
 | Give someone Student Welfare Office access | Admin → Users → select user → Groups: *Student Welfare Office* (and tick *Staff status* if they need the Admin screen) |
-| Reset a forgotten password | Admin → Users → select user → password section → set a new password |
+| Reset a forgotten password | Top menu → **Passwords** → search for the person → **Reset password**. Give them the temporary password shown; they must choose their own after logging in. No email needed |
+| Reset a password for an office or Admin account | The same page, logged in as the administrator |
 | Add a venue | Admin → Venues → Add |
 | Start a new academic year | Happens by itself when the current year ends, using the same dates one year later. To use different dates, edit or add the year in Admin → Academic years |
 | Export everything for accreditation or audit | Events page → **Download Excel (CSV)**; Reports page → **Print / Save PDF** |
