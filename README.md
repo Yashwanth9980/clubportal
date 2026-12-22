@@ -56,15 +56,20 @@ Works on Windows, Mac or Linux. You need **Python 3.10 or newer** (free, from py
 Open a terminal (Windows: *Command Prompt*) inside this folder and run:
 
 ```bash
-python -m venv venv
-# Windows:
-venv\Scripts\activate
-# Mac / Linux:
+# Mac / Linux
+python3 -m venv venv
 source venv/bin/activate
-
+export DEBUG=1
+```
+```bat
+:: Windows (Command Prompt)
+python -m venv venv
+venv\Scripts\activate
+set DEBUG=1
+```
+Then, on any system:
+```bash
 pip install -r requirements.txt
-set DEBUG=1            # Windows
-export DEBUG=1         # Mac / Linux
 python manage.py migrate
 python manage.py seed_demo
 python manage.py runserver
@@ -151,7 +156,7 @@ docker compose exec -T web python manage.py import_members /dev/stdin < members.
 ```
 New accounts get random passwords, which are printed on screen. Share them privately and ask users to change theirs (top menu: **Password**).
 
-**New year handover:** when office bearers change, import the new list (new memberships are tied to the current academic year). Then untick *Is active* on the old memberships in Admin → Memberships.
+**New year handover:** when office bearers change, import the new list (new memberships are tied to the current academic year). Include all the new office bearers and members in one import: as soon as a club has an office bearer for the new year, its memberships from earlier years stop working. Until then the old team keeps its access, so nobody is locked out on the first day. Memberships with no academic year never expire; untick *Is active* on those by hand. Faculty coordinators are not tied to a year.
 
 ---
 
@@ -175,7 +180,7 @@ Caddy (included) gets a free HTTPS certificate from Let's Encrypt automatically 
 
 **Schedule reminders and backups:** run `crontab -e` and paste the two lines from `deploy/cron.example` (change the folder path if needed).
 - Reminders at 8:45 AM: clubs with reports due or overdue, plus a daily summary for the office.
-- Backup at 1:30 AM: database and all files go to `backups/`, and the last 30 days are kept.
+- Backup at 1:30 AM: database and all files go to `backups/`, and the last 30 days are kept. Check `data/backup.log` now and then: each night should say `backup OK`. After `backup FAILED`, no old backups are deleted.
 
 **Keep a second copy** on another disk or a USB drive:
 ```bash
@@ -210,6 +215,7 @@ Edit these lines in `.env`, then run `docker compose up -d`:
 | `BLOCK_ON_OVERDUE_REPORT` | true | Block new proposals while a report is overdue |
 | `MIN_REPORT_PHOTOS` / `MAX_REPORT_PHOTOS` | 3 / 12 | Photo limits per report |
 | `MAX_UPLOAD_MB` | 15 | Maximum size of one uploaded file |
+| `LOGIN_MAX_FAILURES` / `LOGIN_LOCK_MINUTES` | 5 / 15 | Wrong passwords allowed per username and address, and how long the pause lasts (0 failures = off) |
 
 ---
 
@@ -220,7 +226,7 @@ Edit these lines in `.env`, then run `docker compose up -d`:
 | Give someone Student Welfare Office access | Admin → Users → select user → Groups: *Student Welfare Office* (and tick *Staff status* if they need the Admin screen) |
 | Reset a forgotten password | Admin → Users → select user → password section → set a new password |
 | Add a venue | Admin → Venues → Add |
-| Start a new academic year | Admin → Academic years → Add, tick *Is current* |
+| Start a new academic year | Happens by itself when the current year ends, using the same dates one year later. To use different dates, edit or add the year in Admin → Academic years |
 | Export everything for accreditation or audit | Events page → **Download Excel (CSV)**; Reports page → **Print / Save PDF** |
 | Update the portal software | Replace the code files (keep `.env` and `data/`), then `docker compose up -d --build` |
 | See logs | `docker compose logs -f web` |
@@ -233,6 +239,8 @@ Edit these lines in `.env`, then run `docker compose up -d`:
 
 | Problem | Fix |
 |---|---|
+| Portal does not start, log says "SECRET_KEY is not set" | Put a long random `SECRET_KEY` in `.env` (section 3.2), then `docker compose up -d` |
+| "Too many wrong passwords" | Wait 15 minutes and try again |
 | "Bad Request (400)" | The address you typed is not in `ALLOWED_HOSTS` in `.env` |
 | "CSRF verification failed" on login | Add the exact address (with `http://` or `https://`) to `CSRF_TRUSTED_ORIGINS` |
 | Login keeps returning to the login page on plain HTTP | Set `SECURE_COOKIES=false` (only for campus HTTP; use `true` with HTTPS) |

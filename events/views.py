@@ -53,7 +53,7 @@ def _club_stats(year=None):
 def dashboard(request):
     user = request.user
     now = timezone.now()
-    year = AcademicYear.objects.filter(is_current=True).first()
+    year = AcademicYear.current()
     upcoming = (
         Event.objects.filter(status=S.APPROVED, start__gte=now, start__lte=now + timedelta(days=30))
         .select_related("club", "venue").order_by("start")[:8]
@@ -127,6 +127,13 @@ def event_list(request):
     return render(request, "events/event_list.html", {"form": form, "page": page, "params": params.urlencode()})
 
 
+def _csv_safe(value):
+    """Stop Excel from running user-entered text such as "=HYPERLINK(...)" as a formula."""
+    if isinstance(value, str) and value.lstrip(" ").startswith(("=", "+", "-", "@", "\t", "\r", "\n")):
+        return "'" + value
+    return value
+
+
 def _events_csv(qs):
     resp = HttpResponse(content_type="text/csv")
     resp["Content-Disposition"] = f'attachment; filename="club-events-{timezone.localdate():%Y%m%d}.csv"'
@@ -138,15 +145,15 @@ def _events_csv(qs):
     ])
     for e in qs.select_related("report").order_by("start"):
         r = getattr(e, "report", None)
-        w.writerow([
-            e.pk, e.academic_year or "", e.club.name, e.title, e.get_event_type_display(),
+        w.writerow([_csv_safe(v) for v in (
+            e.pk, str(e.academic_year or ""), e.club.name, e.title, e.get_event_type_display(),
             timezone.localtime(e.start).strftime("%Y-%m-%d %H:%M"), timezone.localtime(e.end).strftime("%Y-%m-%d %H:%M"),
             e.venue_label, e.get_audience_display(), e.resource_person, e.display_status, e.expected_participants,
             r.actual_participants if r else "", r.external_participants if r else "", e.estimated_budget,
             r.actual_expenditure if r else "",
             timezone.localtime(r.submitted_at).strftime("%Y-%m-%d") if r and r.submitted_at else "",
             timezone.localtime(r.verified_at).strftime("%Y-%m-%d") if r and r.verified_at else "",
-        ])
+        )])
     return resp
 
 
@@ -183,6 +190,8 @@ def event_edit(request, pk):
         return redirect(event)
     form = EventForm(request.POST or None, request.FILES or None, instance=event, clubs=clubs_managed_by(request.user))
     if request.method == "POST" and form.is_valid():
+        if "start" in form.changed_data:
+            form.instance.set_academic_year()
         event = form.save()
         workflow.log_activity(event, request.user, "Edited proposal")
         if "submit" in request.POST:
@@ -338,7 +347,7 @@ def calendar_view(request):
 # ===================================================================== clubs
 @login_required
 def club_list(request):
-    year = AcademicYear.objects.filter(is_current=True).first()
+    year = AcademicYear.current()
     return render(request, "events/club_list.html", {"clubs": _club_stats(year), "year": year})
 
 
@@ -352,7 +361,7 @@ def club_detail(request, pk):
         "club": club,
         "bearers": club.office_bearers(),
         "coordinators": club.faculty_coordinators.all(),
-        "member_count": club.memberships.filter(is_active=True).count(),
+        "member_count": club.memberships.in_force().count(),
         "events": events.order_by("-start")[:50],
         "overdue": club.overdue_reports() if sees_everything(request.user) or clubs_of(request.user).filter(pk=club.pk).exists() else [],
     })
@@ -364,7 +373,7 @@ def annual_report(request):
     if not sees_everything(request.user):
         raise PermissionDenied
     years = AcademicYear.objects.all()
-    year = years.filter(pk=request.GET.get("year")).first() if request.GET.get("year") else years.filter(is_current=True).first()
+    year = years.filter(pk=request.GET.get("year")).first() if request.GET.get("year") else AcademicYear.current()
     events = Event.objects.filter(status=S.CLOSED).select_related("club", "report", "venue")
     if year:
         events = events.filter(academic_year=year)

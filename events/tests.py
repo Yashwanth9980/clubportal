@@ -1,8 +1,14 @@
+import os
 import shutil
+import subprocess
+import sys
 import tempfile
-from datetime import timedelta
+import threading
+from datetime import date, datetime, timedelta
 from io import BytesIO, StringIO
+from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core import mail
@@ -13,7 +19,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import workflow
-from .models import AcademicYear, ActivityLog, Club, Event, EventReport, Membership, ReportPhoto, Roles, Venue
+from .models import (
+    AcademicYear, ActivityLog, Club, Event, EventReport, LoginFailure, Membership, ReportPhoto, Roles, Venue,
+    clubs_managed_by, clubs_of,
+)
 
 TMP_MEDIA = tempfile.mkdtemp()
 
@@ -257,3 +266,148 @@ class ImportTests(TestCase):
         self.assertTrue(club.memberships.filter(user__username="ravi", role="president").exists())
         self.assertTrue(club.faculty_coordinators.filter(username="fac1").exists())
         self.assertTrue(get_user_model().objects.get(username="swo1").groups.filter(name=Roles.OFFICE).exists())
+
+
+class AcademicYearTests(TestCase):
+    def setUp(self):
+        self.old = AcademicYear.objects.create(name="2025-26", start_date=date(2025, 7, 1), end_date=date(2026, 6, 30), is_current=True)
+        self.club = Club.objects.create(name="AI Club")
+        self.user = get_user_model().objects.create_user("old_pres")
+        self.new_user = get_user_model().objects.create_user("new_pres")
+        Membership.objects.create(user=self.user, club=self.club, role="president", academic_year=self.old)
+
+    def on(self, y, m, d):
+        return mock.patch("django.utils.timezone.now", return_value=datetime(y, m, d, 12, tzinfo=timezone.get_current_timezone()))
+
+    def test_year_moves_on_by_itself(self):
+        with self.on(2026, 6, 30):
+            self.assertEqual(AcademicYear.current(), self.old)
+        with self.on(2026, 7, 1):
+            new = AcademicYear.current()
+            self.assertEqual(AcademicYear.current(), new)
+        self.assertEqual((new.name, new.start_date, new.end_date), ("2026-27", date(2026, 7, 1), date(2027, 6, 30)))
+        self.assertEqual(list(AcademicYear.objects.filter(is_current=True)), [new])
+
+    def test_admin_dates_are_respected(self):
+        late = AcademicYear.objects.create(name="2026-27", start_date=date(2026, 7, 15), end_date=date(2027, 6, 30))
+        with self.on(2026, 7, 5):
+            self.assertEqual(AcademicYear.current(), self.old)
+        with self.on(2026, 7, 15):
+            self.assertEqual(AcademicYear.current(), late)
+        self.assertEqual(AcademicYear.objects.count(), 2)
+
+    def test_events_are_filed_under_the_year_they_happen(self):
+        with self.on(2026, 6, 1):
+            self.assertEqual(AcademicYear.for_date(date(2026, 8, 1)).name, "2026-27")
+            self.assertEqual(AcademicYear.current(), self.old)
+            self.assertEqual(AcademicYear.for_date(date(2062, 8, 1)), self.old)
+        self.assertEqual(AcademicYear.objects.count(), 2)
+
+    def test_moving_an_event_changes_its_year(self):
+        with self.on(2026, 6, 1):
+            tz = timezone.get_current_timezone()
+            e = Event.objects.create(club=self.club, title="T", description="d", venue_other="X",
+                                     start=datetime(2026, 6, 20, 10, tzinfo=tz), end=datetime(2026, 6, 20, 12, tzinfo=tz))
+            self.assertEqual(e.academic_year, self.old)
+            self.client.force_login(self.user)
+            self.client.post(reverse("event_edit", args=[e.pk]), {
+                "title": "T", "event_type": "talk", "start": "2026-08-20T10:00", "end": "2026-08-20T12:00", "venue_other": "X",
+                "audience": "internal", "expected_participants": 5, "estimated_budget": "0", "description": "d",
+            })
+            e.refresh_from_db()
+        self.assertEqual(e.academic_year.name, "2026-27")
+
+    def test_access_passes_to_the_new_team(self):
+        with self.on(2026, 7, 2):
+            new = AcademicYear.current()
+            # nobody is locked out before the handover
+            self.assertTrue(clubs_managed_by(self.user).exists())
+            # an ordinary member for the new year is not a handover
+            Membership.objects.create(user=self.new_user, club=self.club, role="member", academic_year=new)
+            self.assertTrue(clubs_managed_by(self.user).exists())
+            self.assertTrue(clubs_of(self.new_user).exists())
+
+            m = Membership.objects.get(user=self.new_user)
+            m.role = "president"
+            m.save()
+            self.assertFalse(clubs_managed_by(self.user).exists())
+            self.assertFalse(clubs_of(self.user).exists())
+            self.assertTrue(clubs_managed_by(self.new_user).exists())
+            self.assertEqual([b.user for b in self.club.office_bearers()], [self.new_user])
+
+            # removing the new president does not bring the old one back
+            m.is_active = False
+            m.save()
+            self.assertFalse(clubs_managed_by(self.user).exists())
+
+    def test_next_years_team_waits_and_undated_memberships_stay(self):
+        with self.on(2026, 6, 1):
+            Membership.objects.create(user=self.new_user, club=self.club, role="president", academic_year=AcademicYear.for_date(date(2026, 7, 1)))
+            self.assertFalse(clubs_managed_by(self.new_user).exists())
+            self.assertTrue(clubs_managed_by(self.user).exists())
+        Membership.objects.filter(user=self.user).update(academic_year=None)
+        with self.on(2026, 7, 2):
+            self.assertTrue(clubs_managed_by(self.user).exists())
+            self.assertTrue(clubs_managed_by(self.new_user).exists())
+
+
+class SecurityTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_superuser("boss", "b@x.org", "right-pass-1")
+
+    def login(self, password, url="/login/", username="boss", **extra):
+        return self.client.post(url, {"username": username, "password": password}, **extra)
+
+    def test_login_pauses_after_repeated_failures(self):
+        for url in ("/login/", "/admin/login/"):
+            with self.subTest(url=url):
+                LoginFailure.objects.all().delete()
+                for _ in range(5):
+                    self.assertNotContains(self.login("wrong", url), "Too many wrong passwords")
+                self.assertContains(self.login("right-pass-1", url, username="BOSS"), "Too many wrong passwords")
+                self.assertContains(self.login("right-pass-1", url), "Too many wrong passwords")
+                # a made-up forwarded address does not help; someone elsewhere is unaffected
+                self.assertEqual(self.login("right-pass-1", url, headers={"x-forwarded-for": "9.9.9.9, 127.0.0.1"}).status_code, 200)
+                self.assertEqual(self.login("right-pass-1", url, headers={"x-forwarded-for": "10.0.0.7"}).status_code, 302)
+                self.client.logout()
+                LoginFailure.objects.update(created_at=timezone.now() - timedelta(minutes=16))
+                self.assertEqual(self.login("right-pass-1", url).status_code, 302)
+                self.client.logout()
+
+    def test_success_clears_failures(self):
+        for _ in range(4):
+            self.login("wrong")
+        self.assertEqual(self.login("right-pass-1").status_code, 302)
+        self.assertEqual(LoginFailure.objects.count(), 0)
+
+    def test_csv_text_cannot_be_a_formula(self):
+        start = timezone.now()
+        club = Club.objects.create(name="C")
+        Event.objects.create(club=club, title="=1+1", resource_person="@x", description="d", start=start, end=start)
+        self.client.force_login(self.user)
+        body = self.client.get(reverse("event_list") + "?export=csv").content
+        self.assertIn(b",'=1+1,", body)
+        self.assertIn(b",'@x,", body)
+
+    def test_production_needs_a_real_secret_key(self):
+        code = "import config.settings"
+        for key, ok in (("", False), ("CHANGE-ME", False), ("a-long-random-value", True)):
+            env = {**os.environ, "DEBUG": "false", "SECRET_KEY": key}
+            r = subprocess.run([sys.executable, "-c", code], env=env, cwd=settings.BASE_DIR, capture_output=True, text=True)
+            self.assertEqual(r.returncode == 0, ok, r.stderr)
+
+    @override_settings(EMAIL_BACKGROUND=True)
+    def test_background_email_does_not_hold_up_the_page(self):
+        club = Club.objects.create(name="C", email="c@x.org")
+        e = Event.objects.create(club=club, title="T", description="d", start=timezone.now(), end=timezone.now())
+        release, sent = threading.Event(), threading.Event()
+
+        def slow(*args, **kwargs):
+            release.wait(10)
+            sent.set()
+
+        with mock.patch("events.workflow.send_mail", side_effect=slow):
+            workflow.notify(e, workflow.ACTIONS["approve"], self.user)  # returns although the mail server hangs
+            self.assertFalse(sent.is_set())
+            release.set()
+            self.assertTrue(sent.wait(10))
