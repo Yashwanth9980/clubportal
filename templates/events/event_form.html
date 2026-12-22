@@ -12,7 +12,7 @@
 <div class="alert warning"><strong>Changes requested by the {{ PORTAL.OFFICE_NAME }}:</strong><br>{{ event.office_remarks|linebreaksbr }}</div>
 {% endif %}
 <div class="alert info">
-  Proposals must reach the {{ PORTAL.OFFICE_NAME }} at least <strong>{{ rules.MIN_LEAD_DAYS }} days</strong> before the event.
+  {% if rules.MIN_LEAD_DAYS %}Proposals must reach the {{ PORTAL.OFFICE_NAME }} at least <strong>{{ rules.MIN_LEAD_DAYS }} days</strong> before the event.{% endif %}
   After the event, the report is due within <strong>{{ rules.REPORT_DUE_DAYS }} days</strong>.
 </div>
 {% if form.non_field_errors %}<div class="alert error">{{ form.non_field_errors }}</div>{% endif %}

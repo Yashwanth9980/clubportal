@@ -209,7 +209,7 @@ Edit these lines in `.env`, then run `docker compose up -d`:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `MIN_LEAD_DAYS` | 10 | Days before the event a proposal must be submitted (0 = no limit) |
+| `MIN_LEAD_DAYS` | 10 | Days before the event a proposal must be submitted (0 = no limit: an event can be proposed until it ends) |
 | `REPORT_DUE_DAYS` | 7 | Days after the event to upload the report |
 | `DECISION_DAYS` | 3 | Office target for decisions (used for reminders) |
 | `BLOCK_ON_OVERDUE_REPORT` | true | Block new proposals while a report is overdue |

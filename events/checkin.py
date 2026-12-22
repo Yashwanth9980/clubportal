@@ -221,6 +221,8 @@ def attendee_remove(request, pk, attendee_pk):
     if not attendance.can_correct(event):
         raise PermissionDenied
     get_object_or_404(event.attendees, pk=attendee_pk).delete()
+    if hasattr(event, "report"):
+        attendance.sync_report(event.report)
     workflow.log_activity(event, request.user, "Removed an attendee")
     messages.success(request, "Removed from the list.")
     return redirect("checkin", pk=event.pk)
