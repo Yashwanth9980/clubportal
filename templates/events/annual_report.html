@@ -19,14 +19,14 @@
     <div><div style="font-size:1.6rem;font-weight:700">₹{{ totals.spent|default:"0"|floatformat:"0g" }}</div><div class="muted">Total expenditure</div></div>
   </div>
   <h2>Summary by club</h2>
-  <div class="table-wrap"><table style="margin-bottom:1.5rem">
+  <div class="table-wrap"><table class="cards" style="margin-bottom:1.5rem">
     <thead><tr><th>Club</th><th class="num">Proposed</th><th class="num">Approved</th><th class="num">Completed</th><th class="num">Participants</th></tr></thead>
-    <tbody>{% for c in club_stats %}<tr><td>{{ c.name }}</td><td class="num">{{ c.n_proposed }}</td><td class="num">{{ c.n_approved }}</td><td class="num">{{ c.n_closed }}</td><td class="num">{{ c.n_participants|default:"0" }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for c in club_stats %}<tr><td>{{ c.name }}</td><td class="num" data-label="Proposed">{{ c.n_proposed }}</td><td class="num" data-label="Approved">{{ c.n_approved }}</td><td class="num" data-label="Completed">{{ c.n_closed }}</td><td class="num" data-label="Participants">{{ c.n_participants|default:"0" }}</td></tr>{% endfor %}</tbody>
   </table></div>
   <h2>Event list</h2>
-  <div class="table-wrap"><table>
+  <div class="table-wrap"><table class="cards">
     <thead><tr><th>#</th><th>Date</th><th>Club</th><th>Event</th><th>Type</th><th>Resource person</th><th class="num">Participants</th><th class="num">Spent (₹)</th></tr></thead>
-    <tbody>{% for e in events %}<tr><td>{{ forloop.counter }}</td><td style="white-space:nowrap">{{ e.start|date:"d M Y" }}</td><td>{{ e.club.display_name }}</td><td>{{ e.title }}</td><td>{{ e.get_event_type_display }}</td><td>{{ e.resource_person|default:"—" }}</td><td class="num">{{ e.report.actual_participants }}</td><td class="num">{{ e.report.actual_expenditure|floatformat:"0g" }}</td></tr>
+    <tbody>{% for e in events %}<tr><td>{{ forloop.counter }}</td><td style="white-space:nowrap" data-label="Date">{{ e.start|date:"d M Y" }}</td><td data-label="Club">{{ e.club.display_name }}</td><td data-label="Event">{{ e.title }}</td><td data-label="Type">{{ e.get_event_type_display }}</td><td data-label="Resource person">{{ e.resource_person|default:"—" }}</td><td class="num" data-label="Participants">{{ e.report.actual_participants }}</td><td class="num" data-label="Spent (₹)">{{ e.report.actual_expenditure|floatformat:"0g" }}</td></tr>
     {% empty %}<tr><td colspan="8" class="empty">No completed events in this year.</td></tr>{% endfor %}</tbody>
   </table></div>
 </div>
