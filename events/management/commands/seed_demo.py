@@ -15,6 +15,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from events.report_format import result_fields
 from events.models import (
     AcademicYear, ActivityLog, Club, Event, EventReport, Membership, ReportPhoto, Roles, Venue,
 )
@@ -144,6 +145,10 @@ class Command(BaseCommand):
                     external_participants=10 if etype == T.HACKATHON else 0,
                     summary=f"The {title.lower()} was conducted as planned with active participation.",
                     outcomes="Participants completed hands-on tasks; top three were awarded certificates.",
+                    faculty_coordinator="Prof. Demo Coordinator",
+                    objectives="Introduce students to the topic\nGive hands-on practice\nBuild teamwork across departments",
+                    results={k: "First point\nSecond point" for k in result_fields(e)},
+                    improvements="Book a larger hall and start registration earlier.",
                     feedback="Average rating 4.4 / 5. Students asked for a follow-up session.",
                     actual_expenditure=1500 + 400 * ci, submitted_by=bearer, submitted_at=e.end + timedelta(days=2),
                     social_links="https://example.com/post/demo",

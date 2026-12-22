@@ -19,13 +19,19 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import attendance, workflow
+from . import attendance, report_format, workflow
+from .forms import ReportForm
 from .models import (
-    AcademicYear, ActivityLog, Attendee, Club, Event, EventReport, LoginFailure, Membership, ReportPhoto, Roles, Venue,
+    AcademicYear, ActivityLog, Attendee, Club, Event, EventReport, LoginFailure, Membership, ReportDesign, ReportPhoto, Roles,
+    Venue,
     clubs_managed_by, clubs_of,
 )
 
 TMP_MEDIA = tempfile.mkdtemp()
+
+
+# Answers that a workshop report needs besides the basics.
+REPORT_EXTRA = {"faculty_coordinator": "Prof. A", "objectives": "Teach", "result_topics": "Drones", "result_skills": "Soldering"}
 
 
 def jpeg(name="p.jpg", size=(2400, 1800)):
@@ -225,7 +231,7 @@ class WorkflowTests(TestCase):
         self.client.force_login(self.pres)
         data = {
             "held_on": timezone.localdate().strftime("%Y-%m-%d"), "actual_participants": 45, "external_participants": 0,
-            "summary": "Went well", "outcomes": "Learned", "actual_expenditure": "800",
+            "summary": "Went well", "outcomes": "Learned", **REPORT_EXTRA, "actual_expenditure": "800",
             "attendance_file": SimpleUploadedFile("att.pdf", b"%PDF-1.4"),
             "photos": [jpeg("a.jpg"), jpeg("b.jpg"), jpeg("c.jpg")], "submit": "1",
         }
@@ -599,7 +605,7 @@ class CheckInTests(TestCase):
         initial = self.client.get(url).context["form"].initial
         self.assertEqual((initial["actual_participants"], initial["external_participants"]), (2, 1))
         data = {"held_on": timezone.localdate().isoformat(), "actual_participants": 2, "external_participants": 1, "summary": "s", "outcomes": "o",
-                "actual_expenditure": 0, "photos": [jpeg("a.jpg"), jpeg("b.jpg"), jpeg("c.jpg")]}
+                **REPORT_EXTRA, "actual_expenditure": 0, "photos": [jpeg("a.jpg"), jpeg("b.jpg"), jpeg("c.jpg")]}
         self.client.post(url, data)
         report = EventReport.objects.get()
         text = report.attendance_file.read().decode("utf-8-sig")
@@ -627,3 +633,104 @@ class CheckInTests(TestCase):
         data.pop("photos")
         self.client.post(url, {**data, "attendance_file": SimpleUploadedFile("own.pdf", b"%PDF own"), "submit": "1"})
         self.assertEqual(EventReport.objects.get().attendance_file.read(), b"%PDF own")
+
+
+@override_settings(MEDIA_ROOT=TMP_MEDIA)
+class PrintedReportTests(TestCase):
+    def setUp(self):
+        call_command("setup_portal", stdout=StringIO())
+        U = get_user_model()
+        self.pres, self.outsider = U.objects.create_user("pres"), U.objects.create_user("outsider")
+        self.admin = U.objects.create_superuser("root")
+        self.club = Club.objects.create(name="Drone Club", report_code="DRONE")
+        Membership.objects.create(user=self.pres, club=self.club, role="president")
+
+    def submitted(self, club=None, start=None, **event):
+        """A report that has just been submitted."""
+        start = start or timezone.now() - timedelta(days=1)
+        e = Event.objects.create(club=club or self.club, title="Fly <b>& Co", description="d", status="approved", start=start, end=start + timedelta(hours=2), **event)
+        r = EventReport.objects.create(event=e, held_on=timezone.localtime(start).date(), actual_participants=5, summary="s \U0001f600", outcomes="o",
+                                       attendance_file=SimpleUploadedFile("a.pdf", b"%PDF"))
+        for n in range(3):
+            ReportPhoto.objects.create(report=r, image=jpeg(f"{n}.jpg"))
+        Membership.objects.get_or_create(user=self.pres, club=e.club, defaults={"role": "president"})
+        workflow.perform(self.pres, e, "submit_report")
+        r.refresh_from_db()
+        return r
+
+    def test_reference_numbers(self):
+        AcademicYear.objects.all().delete()
+        for y in (2025, 2026):
+            AcademicYear.objects.create(name=f"{y}-{y - 1999}", start_date=date(y, 7, 1), end_date=date(y + 1, 6, 30), is_current=y == 2026)
+        tz = timezone.get_current_timezone()
+        this_year, last_year = datetime(2026, 8, 1, 10, tzinfo=tz), datetime(2026, 6, 1, 10, tzinfo=tz)
+        other = Club.objects.create(name="Robo", report_code="ROBO")
+        with mock.patch.object(timezone, "now", return_value=datetime(2026, 8, 3, 10, tzinfo=tz)):
+            first = self.submitted(start=this_year)
+            refs = [first.reference, self.submitted(start=this_year).reference, self.submitted(start=last_year).reference, self.submitted(other, this_year).reference]
+            self.assertEqual(refs, ["Atria/DRONE/2026-27/001", "Atria/DRONE/2026-27/002", "Atria/DRONE/2025-26/001", "Atria/ROBO/2026-27/001"])
+            # sent back and submitted again: same number
+            workflow.perform(self.admin, first.event, "return_report", "fix")
+            workflow.perform(self.pres, first.event, "submit_report")
+        first.refresh_from_db()
+        self.assertEqual(first.reference, refs[0])
+
+    def test_short_form_entered_later_numbers_waiting_reports(self):
+        club = Club.objects.create(name="New")
+        reports = [self.submitted(club), self.submitted(club)]
+        self.assertIsNone(reports[0].reference)
+        self.client.force_login(self.admin)
+        clubs = list(Club.objects.order_by("name"))
+        data = {"form-TOTAL_FORMS": len(clubs), "form-INITIAL_FORMS": len(clubs), "_save": "Save"}
+        for i, c in enumerate(clubs):
+            data |= {f"form-{i}-id": c.pk, f"form-{i}-report_code": "new" if c == club else c.report_code}
+        self.client.post(reverse("admin:events_club_changelist"), data)
+        for r in reports:
+            r.refresh_from_db()
+        self.assertEqual([r.reference.split("/")[1::2] for r in reports], [["NEW", "001"], ["NEW", "002"]])
+
+    def test_pdf_and_who_may_open_it(self):
+        r = self.submitted()
+        r.event.attendees.create(name="Asha", roll="1", department="CSE", year="1")
+        EventReport.objects.filter(pk=r.pk).update(attendance_generated=True)
+        design = ReportDesign.load()
+        design.logo = jpeg("logo.jpg")
+        design.save()
+        url = reverse("report_pdf", args=[r.event.pk])
+        self.client.force_login(self.pres)
+        resp = self.client.get(url + "?download")
+        self.assertTrue(resp.content.startswith(b"%PDF"))
+        self.assertIn(f'attachment; filename="{r.reference.replace("/", "-")}.pdf"', resp["Content-Disposition"])
+        self.assertContains(self.client.get(r.event.get_absolute_url()), "Download report")
+        logo = reverse("protected_file", args=[design.logo.name])
+        self.assertEqual(self.client.get(logo).status_code, 200)
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.client.get(logo).status_code, 302)
+
+    def test_questions_follow_the_event_type(self):
+        for kind in Event.EventType.values:
+            event = Event(event_type=kind)
+            form = ReportForm(event=event)
+            self.assertEqual(form.result_names, [f"result_{k}" for k in report_format.result_fields(event)])
+            self.assertIn("objectives", ReportForm({}, event=event).errors)
+        r = self.submitted(event_type="hackathon")
+        workflow.perform(self.admin, r.event, "return_report", "fix")
+        self.client.force_login(self.pres)
+        photo = r.photos.first()
+        self.client.post(reverse("report_edit", args=[r.event.pk]), {
+            "held_on": r.held_on.isoformat(), "actual_participants": 5, "external_participants": 0, "summary": "s", "outcomes": "o", "actual_expenditure": 0,
+            "faculty_coordinator": "Prof. A", "objectives": "x", "result_teams": "4", "result_judges": "J", "result_winners": "W", f"caption_{photo.pk}": "Winners",
+        })
+        r.refresh_from_db()
+        photo.refresh_from_db()
+        self.assertEqual((r.results["winners"], photo.caption), ("W", "Winners"))
+        self.assertEqual(report_format.results(EventReport.objects.get(pk=r.pk))[0], ("Teams and participants", "4"))
+
+    def test_event_page_after_its_people_were_deleted(self):
+        r = self.submitted()
+        self.pres.delete()
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(r.event.get_absolute_url()).status_code, 200)
+        self.assertEqual(self.client.get(reverse("report_pdf", args=[r.event.pk])).status_code, 200)

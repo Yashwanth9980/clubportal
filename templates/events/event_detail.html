@@ -47,20 +47,32 @@
         {% if event.requirements %}<dt>Requirements</dt><dd class="prose">{{ event.requirements }}</dd>{% endif %}
         {% if event.attachment %}<dt>Attachment</dt><dd><a href="{% url 'protected_file' event.attachment.name %}" target="_blank" rel="noopener">Open file</a></dd>{% endif %}
         <dt>Description</dt><dd class="prose">{{ event.description }}</dd>
-        <dt>Submitted by</dt><dd>{{ event.created_by.get_full_name|default:event.created_by.username|default:"—" }}</dd>
+        <dt>Submitted by</dt><dd>{% if event.created_by %}{{ event.created_by.get_full_name|default:event.created_by.username }}{% else %}—{% endif %}</dd>
       </dl>
     </section>
 
     {% if report %}
     <section class="card">
       <div class="card-head"><h2>Event report</h2>{% if report.verified_at %}<span class="badge done">Verified {{ report.verified_at|date:"d M Y" }}</span>{% elif report.submitted_at %}<span class="badge info">Submitted {{ report.submitted_at|date:"d M Y" }}</span>{% else %}<span class="badge neutral">Draft</span>{% endif %}</div>
+      {% if can_see_private %}
+      <div class="btn-row" style="margin-bottom:1rem">
+        <a class="btn" href="{% url 'report_pdf' event.pk %}?download">Download report (PDF)</a>
+        <a class="btn secondary" href="{% url 'report_pdf' event.pk %}" target="_blank" rel="noopener">View or print</a>
+      </div>
+      {% if is_office and report.submitted_at and not report.reference %}<div class="alert warning">This report has no reference number yet, because the club has no short form. The admin can enter it in Admin → Clubs.</div>{% endif %}
+      {% endif %}
       <dl class="kv">
+        {% if report.reference %}<dt>Reference</dt><dd>{{ report.reference }}</dd>{% endif %}
         <dt>Held on</dt><dd>{{ report.held_on|date:"d M Y" }}</dd>
         <dt>Participants</dt><dd>{{ report.actual_participants }}{% if report.external_participants %} ({{ report.external_participants }} from outside){% endif %}</dd>
         <dt>Expenditure</dt><dd>₹{{ report.actual_expenditure|floatformat:"0g" }}</dd>
+        {% if report.faculty_coordinator %}<dt>Faculty coordinator</dt><dd>{{ report.faculty_coordinator }}</dd>{% endif %}
+        {% if report.objectives %}<dt>Objectives</dt><dd class="prose">{{ report.objectives }}</dd>{% endif %}
         <dt>Summary</dt><dd class="prose">{{ report.summary }}</dd>
+        {% for label, text in results %}<dt>{{ label }}</dt><dd class="prose">{{ text }}</dd>{% endfor %}
         <dt>Outcomes</dt><dd class="prose">{{ report.outcomes }}</dd>
         {% if report.feedback %}<dt>Feedback</dt><dd class="prose">{{ report.feedback }}</dd>{% endif %}
+        {% if report.improvements %}<dt>Improvements</dt><dd class="prose">{{ report.improvements }}</dd>{% endif %}
         {% if can_see_private %}
         <dt>Attendance</dt><dd>{% if report.attendance_file %}<a href="{% url 'protected_file' report.attendance_file.name %}" target="_blank" rel="noopener">Open attendance sheet</a>{% else %}—{% endif %}</dd>
         <dt>Bills</dt><dd>{% if report.bills_file %}<a href="{% url 'protected_file' report.bills_file.name %}" target="_blank" rel="noopener">Open bills</a>{% else %}—{% endif %}</dd>
@@ -111,7 +123,7 @@
       <ul class="timeline">
         {% for a in activity %}
         <li><strong>{{ a.action }}</strong>{% if a.to_status != a.from_status %} → {{ a.to_status_label }}{% endif %}
-          <div class="when">{{ a.actor.get_full_name|default:a.actor.username|default:"System" }} · {{ a.created_at|date:"d M Y, h:i A" }}</div>
+          <div class="when">{% if a.actor %}{{ a.actor.get_full_name|default:a.actor.username }}{% else %}System{% endif %} · {{ a.created_at|date:"d M Y, h:i A" }}</div>
           {% if a.comment %}<div class="comment">{{ a.comment }}</div>{% endif %}</li>
         {% endfor %}
       </ul>

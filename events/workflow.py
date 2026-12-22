@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from .attendance import sync_report
 from .models import ActivityLog, Event, Roles, clubs_managed_by, is_office
+from .report_format import assign_reference
 
 log = logging.getLogger(__name__)
 RULES = settings.PORTAL
@@ -166,6 +167,7 @@ def perform(user, event, key, comment=""):
         event.report.submitted_by = user
         event.report.submitted_at = timezone.now()
         event.report.save(update_fields=["submitted_by", "submitted_at"])
+        assign_reference(event.report)
     elif key in ("approve", "request_changes", "reject"):
         event.decided_by = user
         event.decided_at = timezone.now()
