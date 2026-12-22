@@ -106,7 +106,8 @@ INK, MUTED, LINE, SHADE = "#1b1f2e", "#5b6172", "#b9bfce", "#eef0f6"
 PHOTO_PIXELS = 900
 
 
-def _fonts():
+def fonts():
+    """Register the fonts once. Returns the characters they can print."""
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
 
@@ -134,26 +135,104 @@ def _money(value):
     return f"₹{floatformat(value, '-2g')}"
 
 
+def base_style():
+    from reportlab.lib.colors import HexColor
+    from reportlab.lib.styles import ParagraphStyle
+
+    fonts()
+    return ParagraphStyle("base", fontName="Report", fontSize=11, leading=14.5, textColor=HexColor(INK))
+
+
+def printable(text):
+    """Escape markup, and drop emoji and control characters that the font cannot print."""
+    glyphs = fonts()
+    return escape("".join(
+        c for c in str(text) if ord(c) in glyphs or unicodedata.category(c) not in ("So", "Sk", "Cc", "Cf", "Cs", "Co", "Cn", "Mn")
+    ))
+
+
+def new_document(title, author, subject=""):
+    """An empty A4 document and the buffer it is written to."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate
+
+    buffer = BytesIO()
+    doc = BaseDocTemplate(
+        buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
+        title=title, author=author, subject=subject,
+    )
+    # No padding, so that text and tables share the same left edge.
+    doc.addPageTemplates(PageTemplate(frames=[Frame(
+        doc.leftMargin, doc.bottomMargin, doc.width, doc.height, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)]))
+    return doc, buffer
+
+
+def logo_flowables():
+    """The college logo for the top of the first page, if the admin has uploaded one."""
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Image, Spacer
+
+    logo = ReportDesign.load().logo
+    if not logo or not (picture := _picture(logo, 1200, keep_png=True)):
+        return []
+    data, w, h = picture
+    scale = min(110 * mm / w, 26 * mm / h)
+    return [Image(data, w * scale, h * scale), Spacer(1, 4)]
+
+
+def numbered_canvas(footer, draft=False):
+    from reportlab.lib.colors import HexColor
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen.canvas import Canvas
+
+    class NumberedCanvas(Canvas):
+        """Adds "Page 1 of 4" and the DRAFT mark once the number of pages is known."""
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._pages = []
+
+        def showPage(self):
+            self._pages.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            for i, state in enumerate(self._pages, start=1):
+                self.__dict__.update(state)
+                if draft:
+                    self.saveState()
+                    self.setFillColor(HexColor("#8a90a3"), alpha=0.16)
+                    self.setFont("Report-Bold", 120)
+                    self.translate(A4[0] / 2, A4[1] / 2)
+                    self.rotate(50)
+                    self.drawCentredString(0, -40, "DRAFT")
+                    self.restoreState()
+                self.setFont("Report", 9)
+                self.setFillColor(HexColor(MUTED))
+                self.drawString(18 * mm, 10 * mm, footer)
+                self.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Page {i} of {len(self._pages)}")
+                super().showPage()
+            super().save()
+
+    return NumberedCanvas
+
+
 def build_pdf(report):
     """The whole report as PDF bytes."""
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER
-    from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.pdfgen.canvas import Canvas
-    from reportlab.platypus import (
-        BaseDocTemplate, Frame, HRFlowable, Image, KeepTogether, LongTable, PageBreak, PageTemplate, Paragraph, Spacer, Table,
-    )
+    from reportlab.platypus import HRFlowable, Image, KeepTogether, LongTable, PageBreak, Paragraph, Spacer, Table
 
-    glyphs = _fonts()
     event, club = report.event, report.event.club
-    design = ReportDesign.load()
     final = event.status == Event.Status.CLOSED
     reference = report.reference or "not yet assigned"
     hexc = colors.HexColor
 
-    base = ParagraphStyle("base", fontName="Report", fontSize=11, leading=14.5, textColor=hexc(INK))
+    base = base_style()
     small = ParagraphStyle("small", parent=base, fontSize=9.5, leading=12)
     bold = ParagraphStyle("bold", parent=base, fontName="Report-Bold")
     small_bold = ParagraphStyle("small_bold", parent=small, fontName="Report-Bold")
@@ -166,14 +245,8 @@ def build_pdf(report):
     club_style = ParagraphStyle("club", parent=centre, fontName="Report-Bold", fontSize=18, leading=22)
     title_style = ParagraphStyle("title", parent=centre, fontName="Report-Bold", fontSize=13, leading=18, spaceAfter=5)
 
-    def clean(text):
-        """Escape markup, and drop emoji and control characters that the font cannot print."""
-        return escape("".join(
-            c for c in str(text) if ord(c) in glyphs or unicodedata.category(c) not in ("So", "Sk", "Cc", "Cf", "Cs", "Co", "Cn", "Mn")
-        ))
-
     def p(text, style=base):
-        return Paragraph(clean(text), style)
+        return Paragraph(printable(text), style)
 
     def lines(text):
         return [line.strip() for line in str(text or "").splitlines() if line.strip()]
@@ -184,19 +257,12 @@ def build_pdf(report):
         for line in rows:
             stripped = line.lstrip("-•*– ").strip() if line[0] in "-•*–" else None
             if (bullets and len(rows) > 1) or stripped:
-                out.append(Paragraph(clean(stripped or line), bullet, bulletText="•"))
+                out.append(Paragraph(printable(stripped or line), bullet, bulletText="•"))
             else:
                 out.append(p(line, para))
         return out or [p("—", para)]
 
-    buffer = BytesIO()
-    doc = BaseDocTemplate(
-        buffer, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
-        title=f"Event report - {event.title}", author=club.name, subject=reference,
-    )
-    # No padding, so that text and tables share the same left edge.
-    doc.addPageTemplates(PageTemplate(frames=[Frame(
-        doc.leftMargin, doc.bottomMargin, doc.width, doc.height, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)]))
+    doc, buffer = new_document(f"Event report - {event.title}", club.name, reference)
     width = doc.width
     grid = [
         ("GRID", (0, 0), (-1, -1), 0.6, hexc(LINE)), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -206,14 +272,11 @@ def build_pdf(report):
     story = []
 
     # ---- heading
-    if design.logo and (picture := _picture(design.logo, 1200, keep_png=True)):
-        data, w, h = picture
-        scale = min(110 * mm / w, 26 * mm / h)
-        story += [Image(data, w * scale, h * scale), Spacer(1, 4)]
+    story += logo_flowables()
     story += [p(club.name, club_style), p("EVENT REPORT", title_style), HRFlowable(width="100%", thickness=1.2, color=hexc(INK), spaceAfter=3)]
     right = ParagraphStyle("right", parent=base, alignment=2)
     story.append(Table(
-        [[Paragraph(f"<b>Ref:</b> {clean(reference)}", base), Paragraph(f"<b>Date:</b> {_date(report.submitted_at and timezone.localtime(report.submitted_at))}", right)]],
+        [[Paragraph(f"<b>Ref:</b> {printable(reference)}", base), Paragraph(f"<b>Date:</b> {_date(report.submitted_at and timezone.localtime(report.submitted_at))}", right)]],
         colWidths=[width * 0.65, width * 0.35], style=[("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)],
     ))
 
@@ -307,36 +370,7 @@ def build_pdf(report):
             rows.append([p(i, small), p(a.name, small), p(a.roll or "—", small), p(place, small), p(a.get_year_display() or "—", small)])
         story.append(LongTable(rows, colWidths=[width * f for f in (0.07, 0.29, 0.2, 0.3, 0.14)], repeatRows=1, style=grid + [head_row]))
 
-    class NumberedCanvas(Canvas):
-        """Adds "Page 1 of 4" and the DRAFT mark once the number of pages is known."""
-
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            self._pages = []
-
-        def showPage(self):
-            self._pages.append(dict(self.__dict__))
-            self._startPage()
-
-        def save(self):
-            for i, state in enumerate(self._pages, start=1):
-                self.__dict__.update(state)
-                if not final:
-                    self.saveState()
-                    self.setFillColor(hexc("#8a90a3"), alpha=0.16)
-                    self.setFont("Report-Bold", 120)
-                    self.translate(A4[0] / 2, A4[1] / 2)
-                    self.rotate(50)
-                    self.drawCentredString(0, -40, "DRAFT")
-                    self.restoreState()
-                self.setFont("Report", 9)
-                self.setFillColor(hexc(MUTED))
-                self.drawString(18 * mm, 10 * mm, f"Ref: {reference}")
-                self.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Page {i} of {len(self._pages)}")
-                super().showPage()
-            super().save()
-
-    doc.build(story, canvasmaker=NumberedCanvas)
+    doc.build(story, canvasmaker=numbered_canvas(f"Ref: {reference}", draft=not final))
     return buffer.getvalue()
 
 

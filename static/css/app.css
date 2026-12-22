@@ -151,6 +151,32 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .qr-screen #qr { width: min(90vw, 62vh); }
 .qr-screen #qr svg { width: 100%; height: auto; display: block; }
 
+/* ---------- analytics ---------- */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.tiles .value { font-size: 1.7rem; font-weight: 700; line-height: 1.2; }
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; grid-auto-flow: dense; }
+.charts .card + .card { margin-top: 0; }
+.charts .wide { grid-column: 1 / -1; }
+.picks select { width: auto; }
+.charts h2 { margin-bottom: .15rem; }
+.charts .note { font-size: .82rem; margin-bottom: .8rem; }
+.legend { display: flex; gap: 1rem; font-size: .85rem; margin-bottom: .7rem; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .35rem; }
+.legend i, .hbar i, .vbars i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.hbar { display: grid; grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr); gap: .2rem .8rem; align-items: center; padding: .3rem 0; font-size: .88rem; }
+.hbar .label { overflow-wrap: anywhere; line-height: 1.3; }
+.hbar .bar { display: flex; align-items: center; gap: .45rem; padding-right: 4.8rem; }
+.hbar .bar + .bar { margin-top: 2px; }
+.hbar i { display: block; height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; }
+.hbar .bar span { white-space: nowrap; margin-right: -4.8rem; font-variant-numeric: tabular-nums; }
+.vbars { display: flex; gap: 2px; border-bottom: 1px solid var(--line); height: 170px; }
+.vbars > div { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: .75rem; }
+.vbars i { display: block; width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; }
+.vlabels { display: flex; gap: 2px; font-size: .75rem; color: var(--muted); }
+.vlabels span { flex: 1; min-width: 0; text-align: center; }
+@media (max-width: 900px) { .charts { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) { .tiles { grid-template-columns: 1fr 1fr; } .hbar { grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); } }
+
 /* ---------- calendar ---------- */
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--line); gap: 1px; }
 .cal .dow { background: #f0f1f6; text-align: center; font-size: .78rem; font-weight: 600; color: var(--muted); padding: .4rem 0; }
@@ -181,6 +207,7 @@ fieldset { border: 0; padding: 0; margin: 0; }
   body { background: #fff; font-size: 12px; }
   main { padding: 0; max-width: none; }
   .card { box-shadow: none; border: 0; padding: 0; }
+  .charts .card { break-inside: avoid; }
   a { color: inherit; }
   table { font-size: 11px; }
 }

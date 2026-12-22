@@ -19,7 +19,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import attendance, report_format, workflow
+from . import analytics, attendance, report_format, workflow
 from .forms import ReportForm
 from .models import (
     AcademicYear, ActivityLog, Attendee, Club, Event, EventReport, LoginFailure, Membership, ReportDesign, ReportPhoto, Roles,
@@ -734,3 +734,130 @@ class PrintedReportTests(TestCase):
         self.client.force_login(self.admin)
         self.assertEqual(self.client.get(r.event.get_absolute_url()).status_code, 200)
         self.assertEqual(self.client.get(reverse("report_pdf", args=[r.event.pk])).status_code, 200)
+
+
+@override_settings(MEDIA_ROOT=TMP_MEDIA)
+class AnalyticsTests(TestCase):
+    def setUp(self):
+        call_command("setup_portal", stdout=StringIO())
+        U = get_user_model()
+        self.office, self.boss, self.pres, self.member = (U.objects.create_user(n) for n in ("office", "boss", "pres", "member"))
+        self.office.groups.add(Group.objects.get(name=Roles.OFFICE))
+        self.boss.groups.add(Group.objects.get(name=Roles.VIEWER))
+        self.a, self.b = Club.objects.create(name="Alpha"), Club.objects.create(name="=Beta", category="non_technical")
+        Membership.objects.create(user=self.pres, club=self.a, role="president")
+        Membership.objects.create(user=self.member, club=self.a, role="member")
+        self.now, self.year = timezone.now(), AcademicYear.current()
+        self.first = self.closed(self.a, 40, 10)
+        self.closed(self.a, 21, 0)
+        self.closed(self.b, 100, 5)
+
+    def closed(self, club, people, outside, **extra):
+        e = Event.objects.create(club=club, title="E", description="d", status="closed", estimated_budget=500, expected_participants=50,
+                                 start=self.now - timedelta(days=3), end=self.now - timedelta(days=2), academic_year=self.year, **extra)
+        EventReport.objects.create(event=e, held_on=timezone.localdate(), actual_participants=people, external_participants=outside,
+                                   summary="s", outcomes="o", actual_expenditure=300, submitted_at=self.now - timedelta(days=1))
+        return e
+
+    def rows(self, data, title):
+        return next(s.rows for s in data.sections if s.title == title)
+
+    def test_each_role_gets_its_own_view(self):
+        url = reverse("analytics")
+        for user, view in ((self.office, "office"), (self.boss, "management"), (self.pres, "club")):
+            self.client.force_login(user)
+            page = self.client.get(url)
+            self.assertEqual(page.context["data"].view, view)
+            self.assertContains(self.client.get(reverse("dashboard")), f'href="{url}"')
+            self.assertTrue(self.client.get(url + "?download=pdf").content.startswith(b"%PDF"))
+            self.assertIn(b"Generated", self.client.get(url + "?download=csv").content)
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("dashboard")), f'href="{url}"')
+
+    def test_club_sees_only_its_own_figures(self):
+        self.client.force_login(self.pres)
+        page = self.client.get(reverse("analytics"), {"club": self.b.pk, "year": "x"})
+        self.assertEqual(page.context["club"], self.a)
+        self.assertNotContains(page, "Beta")
+        data = page.context["data"]
+        self.assertEqual([text for _, text in data.tiles], ["2", "61", "30.5", "2 of 2", "0"])
+        self.assertEqual(self.rows(data, "Average participants per event"), [("Our club", 30.5), ("All clubs together", 53.7)])
+
+    def test_management_figures(self):
+        data = analytics.build("management", self.year)
+        self.assertEqual([text for _, text in data.tiles], ["3", "161", "15", "₹900"])
+        self.assertEqual(self.rows(data, "Technical and non-technical"), [("Technical", 1, 2, 61), ("Non-technical", 1, 1, 100)])
+        self.assertEqual([r[0] for r in self.rows(data, "Most active clubs")], ["Alpha", "=Beta"])
+        self.assertNotIn("Compared with last year", [s.title for s in data.sections])
+        self.assertIn("'=Beta", analytics.as_csv(data).decode("utf-8-sig"))
+        last = AcademicYear.objects.create(name="old", start_date=self.year.start_date - timedelta(days=365), end_date=self.year.start_date - timedelta(days=1))
+        Event.objects.filter(pk=self.first.pk).update(academic_year=last)
+        data = analytics.build("management", self.year)
+        self.assertEqual(self.rows(data, "Compared with last year")[1], ("Participants", 40, 121))
+
+    def test_office_figures(self):
+        def log(old, new, days):
+            entry = ActivityLog.objects.create(event=self.first, action="x", from_status=old, to_status=new)
+            ActivityLog.objects.filter(pk=entry.pk).update(created_at=self.now - timedelta(days=days))
+
+        log("draft", "submitted", 9)
+        log("submitted", "changes_requested", 8)
+        log("changes_requested", "submitted", 7)
+        log("submitted", "approved", 4)
+        Event.objects.create(club=self.b, title="Late", description="d", status="approved", academic_year=self.year,
+                             start=self.now - timedelta(days=20), end=self.now - timedelta(days=19))
+        data = analytics.build("office", self.year)
+        self.assertEqual([text for _, text in data.tiles], ["0", "0", "1", "2"])
+        self.assertEqual(sorted(self.rows(data, "Reports on time and late")), [("=Beta", 1, 1), ("Alpha", 2, 0)])
+        self.assertEqual(self.rows(data, "Proposals and reports sent back")[1], ("Alpha", 2, 1, 0, 0))
+        self.assertEqual({r[0]: r[2] for r in self.rows(data, "Clubs that may need a reminder")}, {"Alpha": "Never", "=Beta": "Never"})
+
+    def test_attendance_figures(self):
+        second = self.closed(self.a, 1, 0)
+        for event in (self.first, second):
+            event.attendees.create(name="Secret Name", roll="1", department="CSE", year="2", email="s@x.org")
+        self.first.attendees.create(name="V", roll="1", college="RV", kind="visitor")
+        self.client.force_login(self.pres)
+        page = self.client.get(reverse("analytics"))
+        self.assertEqual(page.context["data"].tiles[-1], ("Students who came again", "1"))
+        self.assertEqual(self.rows(page.context["data"], "Participation by department"), [("CSE", 2)])
+        self.assertNotContains(page, "Secret")
+
+    def test_empty_portal(self):
+        Event.objects.all().delete()
+        for view in ("office", "management", "club"):
+            data = analytics.build(view, self.year, self.a)
+            self.assertTrue(analytics.as_pdf(data).startswith(b"%PDF"))
+            analytics.as_csv(data)
+        AcademicYear.objects.all().delete()
+        self.client.force_login(self.boss)
+        self.assertEqual(self.client.get(reverse("analytics")).status_code, 200)
+
+    def test_management_cannot_change_anything(self):
+        # even with a role in a club
+        Membership.objects.create(user=self.boss, club=self.a, role="president")
+        self.a.faculty_coordinators.add(self.boss)
+        event = Event.objects.create(club=self.a, title="Now", description="d", status="approved", start=self.now, end=self.now + timedelta(hours=1))
+        event.attendees.create(name="A", roll="1", kind="student")
+        photo = ReportPhoto.objects.create(report=self.first.report, image=jpeg())
+        self.client.force_login(self.boss)
+        self.client.get(reverse("dashboard"))
+
+        def state():
+            return [list(m.objects.order_by("pk").values()) for m in (Event, EventReport, ReportPhoto, Attendee, ActivityLog, Club, Membership)]
+
+        before = state()
+        pk = {"args": [event.pk]}
+        posts = [reverse("event_create"), reverse("event_edit", **pk), reverse("report_edit", args=[self.first.pk]), reverse("checkin", **pk),
+                 reverse("checkin_switch", **pk), reverse("attendee_remove", args=[event.pk, event.attendees.get().pk]),
+                 reverse("photo_delete", args=[photo.pk]), reverse("person_reset", args=[self.pres.pk])]
+        posts += [reverse("event_action", args=[event.pk, key]) for key in workflow.ACTIONS]
+        for url in posts:
+            self.assertIn(self.client.post(url, {"comment": "x", "open": "1", "kind": "student"}).status_code, (302, 403), url)
+        self.assertEqual(state(), before)
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 302)
+        page = self.client.get(event.get_absolute_url())
+        for text in ("New proposal", "Edit proposal", "Start check-in", "Cancel event"):
+            self.assertNotContains(page, text)
+        self.assertContains(page, "(view only)")

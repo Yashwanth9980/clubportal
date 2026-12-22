@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ data.title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ data.title }}</h1><span class="muted">Academic year {{ year|default:"—" }}</span></div>
+  <form method="get" class="btn-row no-print picks">
+    {% if clubs|length > 1 %}<select name="club" aria-label="Club" onchange="this.form.submit()">{% for c in clubs %}<option value="{{ c.pk }}"{% if c == club %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>{% endif %}
+    <select name="year" aria-label="Academic year" onchange="this.form.submit()">{% for y in years %}<option value="{{ y.pk }}"{% if y == year %} selected{% endif %}>{{ y.name }}</option>{% endfor %}</select>
+    <button class="btn" name="download" value="pdf">Download PDF</button>
+    <button class="btn secondary" name="download" value="csv">Download Excel (CSV)</button>
+  </form>
+</div>
+<div class="tiles">{% for label, value in data.tiles %}<div class="card" style="margin:0"><div class="value">{{ value }}</div><div class="muted">{{ label }}</div></div>{% endfor %}</div>
+<div class="charts">
+  {% for s in data.sections %}
+  <section class="card{% if s.headers|length > 4 %} wide{% endif %}">
+    <h2>{{ s.title }}</h2>
+    <p class="muted note">{{ s.note }}</p>
+    {% if s.empty %}<p class="empty">No data yet.</p>
+    {% elif s.kind == "table" %}
+    <div class="table-wrap"><table class="cards">
+      <thead><tr>{% for h in s.headers %}<th{% if not forloop.first %} class="num"{% endif %}>{{ h }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for r in s.drawn %}<tr><td><strong>{{ r.label }}</strong></td>{% for c in r.cells %}<td class="num" data-label="{{ c.name }}">{{ c.text }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+    {% elif s.kind == "columns" %}
+    <div class="vbars">{% for r in s.drawn %}{% with c=r.cells.0 %}<div title="{{ r.label }}: {{ c.text }}">{% if c.percent %}<span>{{ c.text }}</span><i style="height:calc((100% - 1.4rem) * {{ c.percent|stringformat:"s" }} / 100);background:{{ c.color }}"></i>{% endif %}</div>{% endwith %}{% endfor %}</div>
+    <div class="vlabels" aria-hidden="true">{% for r in s.drawn %}<span>{{ r.label }}</span>{% endfor %}</div>
+    {% else %}
+    {% if s.series %}<div class="legend">{% for name, color in s.series %}<span><i style="background:{{ color }}"></i>{{ name }}</span>{% endfor %}</div>{% endif %}
+    {% for r in s.drawn %}<div class="hbar"><div class="label">{{ r.label }}</div><div>{% for c in r.cells %}<div class="bar" title="{{ r.label }}, {{ c.name }}: {{ c.text }}">{% if c.percent %}<i style="width:{{ c.percent|stringformat:"s" }}%;background:{{ c.color }}"></i>{% endif %}<span>{{ c.text }}</span></div>{% endfor %}</div></div>{% endfor %}
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
