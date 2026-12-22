@@ -227,8 +227,10 @@ class Membership(models.Model):
 
 
 def clubs_managed_by(user):
-    """Clubs where the user may create proposals and upload reports."""
-    if not user.is_authenticated:
+    """Clubs where the user may create proposals and upload reports.
+
+    Management accounts are view-only, even if someone also gives them a role in a club."""
+    if not user.is_authenticated or (is_viewer(user) and not is_office(user)):
         return Club.objects.none()
     mine = Membership.objects.in_force().filter(user=user, role__in=Membership.BEARER_ROLES)
     return Club.objects.filter(

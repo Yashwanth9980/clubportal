@@ -221,6 +221,11 @@ Edit these lines in `.env`, then run `docker compose up -d`:
 
 ## 9. Everyday admin tasks
 
+### Analytics
+The **Analytics** tab depends on who is logged in: the office sees whether proposals and reports are on time, management sees what the clubs achieved, and each club sees only its own figures. Everyone can choose the academic year and download the page as PDF or Excel (CSV). No student names or contact details appear.
+
+Management accounts (group *Management (view only)*) can open and download but never change anything, even if someone also gives them a role in a club. Do not tick *Staff status* for them.
+
 ### Printed event reports
 Every club report prints in the same format. Set it up once:
 1. Admin → **Report design**: upload the college logo. It is printed at the top of every report.

@@ -24,13 +24,14 @@
       <a href="{% url 'calendar' %}" class="{% if u == 'calendar' %}active{% endif %}">Calendar</a>
       <a href="{% url 'club_list' %}" class="{% if u == 'club_list' or u == 'club_detail' %}active{% endif %}">Clubs</a>
       {% if nav_sees_all %}<a href="{% url 'annual_report' %}" class="{% if u == 'annual_report' %}active{% endif %}">Reports</a>{% endif %}
+      {% if nav_analytics %}<a href="{% url 'analytics' %}" class="{% if u == 'analytics' %}active{% endif %}">Analytics</a>{% endif %}
       {% if nav_is_office %}<a href="{% url 'people' %}" class="{% if u == 'people' or u == 'person_reset' %}active{% endif %}">Passwords</a>{% endif %}
       {% if nav_can_propose %}<a href="{% url 'event_create' %}" class="{% if u == 'event_create' %}active{% endif %}">+ New proposal</a>{% endif %}
       {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
       {% endwith %}
     </nav>
     <div class="user-menu">
-      <span>{{ user.get_full_name|default:user.username }}</span>
+      <span>{{ user.get_full_name|default:user.username }}{% if nav_view_only %} <small style="color:inherit">(view only)</small>{% endif %}</span>
       <a href="{% url 'password_change' %}">Password</a>
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="linklike">Log out</button></form>
     </div>

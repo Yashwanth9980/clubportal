@@ -30,6 +30,7 @@ urlpatterns = [
     path("clubs/", views.club_list, name="club_list"),
     path("clubs/<int:pk>/", views.club_detail, name="club_detail"),
     path("annual-report/", views.annual_report, name="annual_report"),
+    path("analytics/", views.analytics_page, name="analytics"),
     path("files/<path:path>", views.protected_file, name="protected_file"),
     path("people/", views.people, name="people"),
     path("people/<int:pk>/reset-password/", views.person_reset, name="person_reset"),

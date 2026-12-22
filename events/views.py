@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from . import attendance, report_format, workflow
+from . import analytics, attendance, report_format, workflow
 from .attendance import csv_safe
 from .forms import CommentForm, EventFilterForm, EventForm, PhotoUploadForm, ReportForm
 from .models import (
@@ -456,6 +456,30 @@ def annual_report(request):
         "years": years, "year": year, "events": events.order_by("club__name", "start"),
         "club_stats": _club_stats(year), "totals": totals, "generated": timezone.localtime(),
     })
+
+
+@login_required
+@never_cache
+def analytics_page(request):
+    """Figures for the office, management or one club. ?download=pdf or csv gives the same as a file."""
+    view = analytics.view_for(request.user)
+    if view is None:
+        raise PermissionDenied
+    years = AcademicYear.objects.all()
+    chosen = request.GET.get("year", "")
+    year = (years.filter(pk=chosen).first() if chosen.isdigit() else None) or AcademicYear.current()
+    clubs, club = [], None
+    if view == analytics.CLUB:
+        clubs = list(clubs_managed_by(request.user))
+        club = next((c for c in clubs if str(c.pk) == request.GET.get("club")), clubs[0])
+    data = analytics.build(view, year, club)
+    download = request.GET.get("download")
+    if download in ("pdf", "csv"):
+        body = analytics.as_pdf(data) if download == "pdf" else analytics.as_csv(data)
+        resp = HttpResponse(body, content_type="application/pdf" if download == "pdf" else "text/csv; charset=utf-8")
+        resp["Content-Disposition"] = f'attachment; filename="analytics-{view}-{year or "all"}.{download}"'
+        return resp
+    return render(request, "events/analytics.html", {"data": data, "years": years, "year": year, "clubs": clubs, "club": club})
 
 
 # ===================================================================== protected files
