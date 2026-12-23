@@ -1,19 +1,35 @@
 {% extends "base.html" %}
 {% block title %}Log in · {{ PORTAL.SITE_NAME }}{% endblock %}
 {% block body %}
-<div class="auth">
-  <div class="card">
-    <div class="brand"><span class="logo">C</span>{{ PORTAL.SITE_NAME }}</div>
-    <h1>Log in</h1>
-    <p class="muted">Club office bearers, faculty coordinators and the {{ PORTAL.OFFICE_NAME }}.</p>
-    {% if form.errors %}<div class="alert error">{% if form.locked %}{{ form.locked }}{% else %}Username or password is incorrect.{% endif %}</div>{% endif %}
-    <form method="post">{% csrf_token %}
-      <div class="field"><label for="id_username">Username</label>{{ form.username }}</div>
-      <div class="field" style="margin-top:.8rem"><label for="id_password">Password</label>{{ form.password }}</div>
-      <input type="hidden" name="next" value="{{ next }}">
-      <button class="btn" style="width:100%;margin-top:1.1rem">Log in</button>
-    </form>
-    <p class="muted" style="margin-top:1rem;font-size:.85rem">Forgot your password? Ask the {{ PORTAL.OFFICE_NAME }} to reset it.</p>
+<div class="login">
+  <div class="side dark">
+    {% if brand_logo %}<div class="plate"><img src="{{ brand_logo }}" alt="College logo"></div>{% else %}<div class="brand">{% include "_brand.html" %}</div>{% endif %}
+    <div class="words dot">Every<br class="wide"> club.<br>Every<br class="wide"> event<i>.</i></div>
   </div>
+  <main class="form" style="margin:0;max-width:none">
+    <div>
+      <h1>Log in</h1>
+      <p class="muted" style="font-size:1.05rem;margin-bottom:1.6rem">{{ PORTAL.SITE_NAME }}</p>
+      {% if form.errors %}<div class="alert error">{% if form.locked %}{{ form.locked }}{% else %}Username or password is incorrect.{% endif %}</div>{% endif %}
+      <form method="post">{% csrf_token %}
+        <div class="field"><label for="id_username">Username</label>{{ form.username }}</div>
+        <div class="field" style="margin-top:1rem"><label for="id_password">Password</label><div class="secret">{{ form.password }}<button type="button" id="show-password" aria-controls="id_password" aria-label="Show password" hidden>Show</button></div></div>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="btn">Log in</button>
+      </form>
+      <p class="muted" style="margin:1.3rem 0 0;font-size:.9rem">Forgot your password? Ask the {{ PORTAL.OFFICE_NAME }} to reset it.</p>
+    </div>
+  </main>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var box = document.getElementById("id_password"), b = document.getElementById("show-password");
+  function set(show) { box.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; b.setAttribute("aria-label", (show ? "Hide" : "Show") + " password"); }
+  b.hidden = false;
+  b.onclick = function () { set(box.type === "password"); box.focus(); };
+  box.form.addEventListener("submit", function () { set(false); });  // so that browsers still offer to save it
+})();
+</script>
 {% endblock %}

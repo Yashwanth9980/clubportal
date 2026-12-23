@@ -10,7 +10,7 @@
     <button class="btn secondary" name="download" value="csv">Download Excel (CSV)</button>
   </form>
 </div>
-<div class="tiles">{% for label, value in data.tiles %}<div class="card" style="margin:0"><div class="value">{{ value }}</div><div class="muted">{{ label }}</div></div>{% endfor %}</div>
+<div class="tiles">{% for label, value in data.tiles %}<div class="card" style="margin:0"><div class="value dot{% if value|length > 5 %} long{% endif %}">{{ value }}</div><div class="muted">{{ label }}</div></div>{% endfor %}</div>
 <div class="charts">
   {% for s in data.sections %}
   <section class="card{% if s.headers|length > 4 %} wide{% endif %}">

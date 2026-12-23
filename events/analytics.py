@@ -20,7 +20,7 @@ from .models import AcademicYear, ActivityLog, Attendee, Club, Event, clubs_mana
 
 S = Event.Status
 OFFICE, MANAGEMENT, CLUB = "office", "management", "club"
-COLORS = ("#3b3fb6", "#eb6834")  # first and second series; checked for colour blindness and print
+COLORS = ("#0b0b0c", "#d71921")  # first and second series; checked for colour blindness and print
 QUIET_DAYS = 60
 QR_NOTE = "Only events that used QR check-in."
 

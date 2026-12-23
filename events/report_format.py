@@ -197,7 +197,7 @@ def logo_flowables():
     from reportlab.platypus import Image, Spacer
 
     logo = ReportDesign.load().logo
-    if not logo or not (picture := _picture(logo, 1200, keep_png=True)):
+    if not logo or not (picture := read_picture(logo, 1200, keep_png=True)):
         return []
     data, w, h = picture
     scale = min(110 * mm / w, 26 * mm / h)
@@ -354,7 +354,7 @@ def build_pdf(report):
     # ---- 8 photographs, two in a row
     cells = []
     for photo in report.photos.all():
-        if picture := _picture(photo.image, PHOTO_PIXELS):
+        if picture := read_picture(photo.image, PHOTO_PIXELS):
             data, w, h = picture
             scale = min((width / 2 - 10) / w, 58 * mm / h)
             cells.append([Image(data, w * scale, h * scale), Spacer(1, 2), p(photo.caption, caption)])
@@ -399,7 +399,7 @@ def build_pdf(report):
     return buffer.getvalue()
 
 
-def _picture(field, max_edge, keep_png=False):
+def read_picture(field, max_edge, keep_png=False):
     """(data, width, height) of an uploaded picture, made small enough for print; None if it cannot be read."""
     from PIL import Image as Pillow
 

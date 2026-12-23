@@ -5,7 +5,7 @@
   <h1>{{ event.title }}</h1>
   <p class="muted">Scan with your phone camera to check in</p>
   <div id="qr" role="img" aria-label="QR code for check-in"><p class="muted">Loading the code…</p></div>
-  <p><strong id="count" style="font-size:2rem"></strong> checked in</p>
+  <p><span id="count" class="dot" style="font-size:3.4rem;margin-right:.4rem"></span> checked in</p>
   <p class="alert error" id="offline" hidden>Connection lost. The code may be out of date; trying again…</p>
   <p class="muted" style="font-size:.85rem">The code changes every minute. <a href="{% url 'checkin' event.pk %}">Back to the list</a></p>
 </div>

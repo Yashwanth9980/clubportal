@@ -1,28 +1,55 @@
 {% extends "base.html" %}
-{% block title %}Dashboard · {{ PORTAL.SITE_NAME }}{% endblock %}
+{% block title %}Home · {{ PORTAL.SITE_NAME }}{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Hello, {{ user.first_name|default:user.username }}</h1>
+    <h1 class="hello">Hello, {{ user.first_name|default:user.username }}.</h1>
     <span class="muted">{% if year %}Academic year {{ year }}{% endif %}{% if is_office %} · {{ PORTAL.OFFICE_NAME }}{% elif is_viewer %} · View-only access{% endif %}</span>
   </div>
-  {% if managed %}<a class="btn" href="{% url 'event_create' %}">+ New event proposal</a>{% endif %}
+  {% if managed %}<a class="btn" href="{% url 'event_create' %}">New event proposal</a>{% endif %}
 </div>
-
-{% if stats %}
-<div class="grid grid-4" style="margin-bottom:1rem">
-  <a class="card stat {% if stats.pending %}warn{% endif %}" href="{% url 'event_list' %}?status=submitted"><div class="num">{{ stats.pending }}</div><div class="lbl">Proposals awaiting approval</div></a>
-  <a class="card stat {% if stats.to_verify %}warn{% endif %}" href="{% url 'event_list' %}?status=report_submitted"><div class="num">{{ stats.to_verify }}</div><div class="lbl">Reports to verify</div></a>
-  <a class="card stat {% if stats.overdue %}bad{% endif %}" href="{% url 'event_list' %}?status=report_due"><div class="num">{{ stats.overdue }}</div><div class="lbl">Reports overdue</div></a>
-  <a class="card stat ok" href="{% url 'calendar' %}"><div class="num">{{ stats.upcoming }}</div><div class="lbl">Upcoming approved events</div></a>
-</div>
-{% endif %}
 
 {% if blocked %}
 <div class="alert error">
   <strong>New proposals are blocked</strong> for {% for c in blocked %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %} until the overdue event report is uploaded.
 </div>
 {% endif %}
+
+<div class="bento">
+  <section class="card hero dark">
+    {% if next_event %}
+    <span class="muted">{% if next_event.start <= now %}Happening now{% elif next_is_ours %}Your next event{% else %}Next event{% endif %}</span>
+    <div class="date"><div class="dot day">{{ next_event.start|date:"d" }}</div><div class="dot month">{{ next_event.start|date:"F" }}</div></div>
+    <div class="foot"><div><h2>{{ next_event.title }}</h2><p class="muted">{{ next_event.start|date:"h:i A" }}, {{ next_event.venue_label }}{% if not next_is_ours %} · {{ next_event.club.display_name }}{% endif %}</p></div><a class="btn" href="{{ next_event.get_absolute_url }}">Open</a></div>
+    {% else %}
+    <span class="muted">Next event</span>
+    <div class="dot month" style="margin-top:1.3rem">Nothing<br>planned</div>
+    <div class="foot"><p class="muted">Approved events appear here.</p><a class="btn" href="{% url 'calendar' %}">Calendar</a></div>
+    {% endif %}
+  </section>
+  {% if stats %}
+  <a class="card stat" href="{% url 'event_list' %}?status=submitted"><div class="num dot">{{ stats.pending }}</div><div class="lbl">Proposals awaiting approval</div></a>
+  <a class="card stat" href="{% url 'event_list' %}?status=report_submitted"><div class="num dot">{{ stats.to_verify }}</div><div class="lbl">Reports to verify</div></a>
+  <a class="card stat{% if stats.overdue %} bad{% endif %}" href="{% url 'event_list' %}?status=report_due"><div class="num dot">{{ stats.overdue }}</div><div class="lbl">Reports overdue</div></a>
+  <a class="card stat" href="{% url 'calendar' %}"><div class="num dot">{{ stats.upcoming }}</div><div class="lbl">Upcoming approved events</div></a>
+  {% elif managed %}
+  <div class="card stat"><div class="num dot">{{ club_totals.events }}</div><div class="lbl">Events this year</div></div>
+  <div class="card stat"><div class="num dot{% if club_totals.participants > 9999 %} long{% endif %}">{{ club_totals.participants }}</div><div class="lbl">Participants</div></div>
+  <section class="card span">
+    {% if todo %}{% with e=todo.0 %}
+    <h2 style="margin-bottom:1.1rem"><a href="{{ e.get_absolute_url }}" style="text-decoration:none">{{ e.title }}</a></h2>
+    {% include "events/_steps.html" %}
+    <div class="btn-row" style="margin-top:1.1rem;gap:.9rem">{% include "events/_todo_button.html" %}{% if e.awaiting_report %}<span class="muted">due {{ e.report_due_at|date:"d F" }}</span>{% endif %}</div>
+    {% endwith %}{% else %}<h2>All done</h2><p class="muted" style="margin:0">Nothing needs your action right now.</p>{% endif %}
+  </section>
+  {% else %}
+  <section class="card span">
+    <h2>Welcome</h2>
+    <p>You can browse approved events and the calendar.{% if member_clubs %} You are a member of {% for c in member_clubs %}<a href="{{ c.get_absolute_url }}">{{ c.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
+    <p class="muted" style="margin:0">Only club office bearers and faculty coordinators can create proposals.</p>
+  </section>
+  {% endif %}
+</div>
 
 <div class="grid grid-2">
   <div>
@@ -60,20 +87,20 @@
     {% endif %}
 
     {% if managed %}
+    {% if todo_list %}
     <section class="card">
-      <div class="card-head"><h2>Needs your action</h2></div>
+      <div class="card-head"><h2>{% if stats %}Needs your action{% else %}Also needs your action{% endif %}</h2></div>
       <ul class="list">
-        {% for e in todo %}
+        {% for e in todo_list %}
         <li>
           <div><a class="title" href="{{ e.get_absolute_url }}">{{ e.title }}</a>
             <div class="meta">{{ e.club.display_name }} · {{ e.start|date:"d M Y" }}{% if e.awaiting_report %} · report due {{ e.report_due_at|date:"d M" }}{% endif %}</div></div>
-          <div class="btn-row">{% include "events/_status.html" %}
-            {% if e.awaiting_report or e.status == "report_returned" %}<a class="btn small" href="{% url 'report_edit' e.pk %}">Upload report</a>
-            {% else %}<a class="btn small secondary" href="{% url 'event_edit' e.pk %}">Edit</a>{% endif %}</div>
+          <div class="btn-row" style="gap:.9rem">{% include "events/_status.html" %}{% include "events/_todo_button.html" with small=True %}</div>
         </li>
-        {% empty %}<li class="empty">Nothing to do right now.</li>{% endfor %}
+        {% endfor %}
       </ul>
     </section>
+    {% endif %}
     <section class="card">
       <div class="card-head"><h2>Waiting for the {{ PORTAL.OFFICE_NAME }}</h2></div>
       <ul class="list">
@@ -81,14 +108,6 @@
         <li><div><a class="title" href="{{ e.get_absolute_url }}">{{ e.title }}</a><div class="meta">{{ e.club.display_name }} · {{ e.start|date:"d M Y" }}</div></div>{% include "events/_status.html" %}</li>
         {% empty %}<li class="empty">Nothing under review.</li>{% endfor %}
       </ul>
-    </section>
-    {% endif %}
-
-    {% if not managed and not is_office and not is_viewer %}
-    <section class="card">
-      <h2>Welcome</h2>
-      <p>You can browse approved events and the calendar.{% if member_clubs %} You are a member of {% for c in member_clubs %}<a href="{{ c.get_absolute_url }}">{{ c.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
-      <p class="muted">Only club office bearers and faculty coordinators can create proposals.</p>
     </section>
     {% endif %}
   </div>

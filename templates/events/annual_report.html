@@ -15,10 +15,10 @@
   <h1>{{ PORTAL.SITE_NAME }}: club activity report {{ year|default:"" }}</h1>
   <p class="muted">Prepared by the {{ PORTAL.OFFICE_NAME }} · generated {{ generated|date:"d M Y, h:i A" }}</p>
   <div class="grid grid-4" style="margin:1rem 0">
-    <div><div style="font-size:1.6rem;font-weight:700">{{ events|length }}</div><div class="muted">Events completed</div></div>
-    <div><div style="font-size:1.6rem;font-weight:700">{{ totals.participants|default:"0" }}</div><div class="muted">Total participants</div></div>
-    <div><div style="font-size:1.6rem;font-weight:700">{{ totals.external|default:"0" }}</div><div class="muted">External participants</div></div>
-    <div><div style="font-size:1.6rem;font-weight:700">₹{{ totals.spent|default:"0"|floatformat:"0g" }}</div><div class="muted">Total expenditure</div></div>
+    <div><div class="dot" style="font-size:2.6rem;margin-bottom:.4rem">{{ events|length }}</div><div class="muted">Events completed</div></div>
+    <div><div class="dot" style="font-size:2.6rem;margin-bottom:.4rem">{{ totals.participants|default:"0" }}</div><div class="muted">Total participants</div></div>
+    <div><div class="dot" style="font-size:2.6rem;margin-bottom:.4rem">{{ totals.external|default:"0" }}</div><div class="muted">External participants</div></div>
+    <div><div class="dot" style="font-size:2.6rem;margin-bottom:.4rem">₹{{ totals.spent|default:"0"|floatformat:"0g" }}</div><div class="muted">Total expenditure</div></div>
   </div>
   <h2>Summary by club</h2>
   <div class="table-wrap"><table class="cards" style="margin-bottom:1.5rem">
