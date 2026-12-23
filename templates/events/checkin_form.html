@@ -8,6 +8,7 @@
     {% if problem %}
     <div class="alert warning" style="margin:0">{{ problem }}</div>
     {% elif done %}
+    <canvas class="anim" data-anim="{{ event.club.animation_name }} tick" width="21" height="17" aria-hidden="true"></canvas>
     <div class="alert success" style="margin:0"><strong style="font-size:1.15rem">You're checked in, {{ done.name }}.</strong><br>You can close this page.</div>
     {% else %}
     <form method="post">{% csrf_token %}

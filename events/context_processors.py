@@ -11,7 +11,7 @@ def portal(request):
     user = getattr(request, "user", None)
     ctx = {"PORTAL": settings.PORTAL}
     if logo := ReportDesign.load().logo:  # the name changes with every upload, so browsers do not keep an old logo
-        ctx["brand_logo"] = f"{reverse('brand_logo')}?v={quote(PurePath(logo.name).stem)}"
+        ctx["brand_logo"] = f"{reverse('brand_logo')}?v={quote(PurePath(logo.name).name)}"
     if user and user.is_authenticated:
         ctx.update(
             nav_is_office=is_office(user),

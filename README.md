@@ -230,6 +230,7 @@ Management accounts (group *Management (view only)*) can open and download but n
 Every club report prints in the same format. Set it up once:
 1. Admin → **Report design**: upload the college logo. It is printed at the top of every report, and shown on the login page, in the menu and on the check-in form (everyone can see it there without logging in).
 2. Admin → **Clubs**: enter each club's **short form for reports**, for example `DRONE`, and save.
+   The **animation** beside it is the small moving picture on the club's pages. Left empty, it is chosen from the club's name.
 
 Clubs fill in the report as usual; the *Results* questions depend on the type of event. **Download report (PDF)** on the event page gives an A4 report to print and sign. It is marked DRAFT until the office accepts the report.
 
