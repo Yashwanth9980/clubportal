@@ -226,6 +226,9 @@ The **Analytics** tab depends on who is logged in: the office sees whether propo
 
 Management accounts (group *Management (view only)*) can open and download but never change anything, even if someone also gives them a role in a club. Do not tick *Staff status* for them.
 
+### Show the portal with sample data
+`python manage.py sample_data add` puts 6 sample clubs and 30 events, with posters, photos and reports, in the portal and prints one new password for the sample accounts. `python manage.py sample_data remove` takes them out again, together with every event that a sample account created. Nothing else changes. Until then the sample events count in the analytics and appear on the page for students.
+
 ### Page for students (no login)
 `/whats-on/` shows approved events that are happening now or coming up, to anyone. Share the link or print it as a QR code. Each event has its poster, date, venue, club and description, and buttons for registration and the Instagram post.
 
