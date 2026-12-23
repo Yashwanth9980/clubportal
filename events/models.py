@@ -411,6 +411,19 @@ class Event(models.Model):
             return "Report due"
         return self.get_status_display()
 
+    @property
+    def progress(self):
+        """[(label, state)] for the five steps. The state is "done", "now", "alarm" (the club must act) or ""."""
+        S = self.Status
+        labels = ["Proposed", "Approved", "Held", "Report", "Closed"]
+        if self.status == S.CLOSED:
+            return [(label, "done") for label in labels]
+        at = {S.DRAFT: 0, S.CHANGES_REQUESTED: 0, S.APPROVED: 3 if self.has_ended else 2, S.REPORT_SUBMITTED: 3, S.REPORT_RETURNED: 3}.get(self.status, 1)
+        labels[at] = "Coming up" if at == 2 else self.display_status
+        alarm = self.awaiting_report or self.status in (S.CHANGES_REQUESTED, S.REPORT_RETURNED, S.REJECTED, S.CANCELLED)
+        now = "alarm" if alarm else "now"
+        return [(label, "done" if i < at else now if i == at else "") for i, label in enumerate(labels)]
+
     def clashes(self):
         """Other active events overlapping in time at the same venue."""
         if not self.venue_id or not self.start or not self.end:

@@ -2,7 +2,7 @@
 {% block title %}Check in{% if event %} · {{ event.title }}{% endif %}{% endblock %}
 {% block body %}
 <main style="max-width:520px">
-  <div class="brand" style="color:var(--brand-dark);margin-bottom:1rem"><span class="logo" style="background:var(--brand-dark);color:#fff">C</span>{{ PORTAL.SITE_NAME }}</div>
+  <div class="brand" style="margin-bottom:1.2rem">{% include "_brand.html" %}</div>
   <div class="card">
     {% if event %}<h1>{{ event.title }}</h1><p class="muted">{{ event.club.name }} · {{ event.start|date:"d M Y" }}</p>{% endif %}
     {% if problem %}

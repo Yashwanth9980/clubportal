@@ -1,11 +1,17 @@
-from django.conf import settings
+from pathlib import PurePath
+from urllib.parse import quote
 
-from .models import Event, clubs_managed_by, is_office, sees_everything
+from django.conf import settings
+from django.urls import reverse
+
+from .models import Event, ReportDesign, clubs_managed_by, is_office, sees_everything
 
 
 def portal(request):
     user = getattr(request, "user", None)
     ctx = {"PORTAL": settings.PORTAL}
+    if logo := ReportDesign.load().logo:  # the name changes with every upload, so browsers do not keep an old logo
+        ctx["brand_logo"] = f"{reverse('brand_logo')}?v={quote(PurePath(logo.name).stem)}"
     if user and user.is_authenticated:
         ctx.update(
             nav_is_office=is_office(user),

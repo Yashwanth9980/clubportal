@@ -33,6 +33,7 @@ urlpatterns = [
     path("archive/", archive.archive_page, name="archive"),
     path("analytics/", views.analytics_page, name="analytics"),
     path("files/<path:path>", views.protected_file, name="protected_file"),
+    path("logo.png", views.brand_logo, name="brand_logo"),
     path("people/", views.people, name="people"),
     path("people/<int:pk>/reset-password/", views.person_reset, name="person_reset"),
     # installable app

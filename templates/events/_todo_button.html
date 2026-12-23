@@ -1,0 +1,1 @@
+{% if e.awaiting_report or e.status == "report_returned" %}<a class="btn{% if small %} small{% endif %}" href="{% url 'report_edit' e.pk %}">{% if e.status == "report_returned" %}Correct report{% else %}Write report{% endif %}</a>{% else %}<a class="btn secondary{% if small %} small{% endif %}" href="{% url 'event_edit' e.pk %}">Edit proposal</a>{% endif %}

@@ -2,15 +2,13 @@
 {% block title %}Clubs · {{ PORTAL.SITE_NAME }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Clubs</h1><span class="muted">{{ clubs|length }} active clubs{% if year %} · counts for {{ year }}{% endif %}</span></div></div>
-<div class="card">
-  <div class="table-wrap"><table class="cards">
-    <thead><tr><th>Club</th><th>Type</th><th class="num">Proposed</th><th class="num">Approved</th><th class="num">Completed</th><th class="num">Participants</th></tr></thead>
-    <tbody>
-      {% for c in clubs %}
-      <tr><td><a href="{{ c.get_absolute_url }}"><strong>{{ c.name }}</strong></a></td><td data-label="Type">{{ c.get_category_display }}</td>
-        <td class="num" data-label="Proposed">{{ c.n_proposed }}</td><td class="num" data-label="Approved">{{ c.n_approved }}</td><td class="num" data-label="Completed">{{ c.n_closed }}</td><td class="num" data-label="Participants">{{ c.n_participants|default:"0" }}</td></tr>
-      {% empty %}<tr><td colspan="6" class="empty">No clubs yet. Add them in Admin or import a CSV.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
+<div class="club-grid">
+  {% for c in clubs %}
+  <a class="card" href="{{ c.get_absolute_url }}">
+    <div class="dot" aria-hidden="true">{{ c.report_code|default:c.display_name|truncatechars:9 }}</div>
+    <h2>{{ c.name }}</h2><span class="muted">{{ c.get_category_display }}</span>
+    <dl><dt>Proposed</dt><dd>{{ c.n_proposed }}</dd><dt>Approved</dt><dd>{{ c.n_approved }}</dd><dt>Completed</dt><dd>{{ c.n_closed }}</dd><dt>Participants</dt><dd>{{ c.n_participants|default:"0" }}</dd></dl>
+  </a>
+  {% empty %}<div class="card empty">No clubs yet. Add them in Admin or import a CSV.</div>{% endfor %}
 </div>
 {% endblock %}

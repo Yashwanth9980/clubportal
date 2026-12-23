@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ PORTAL.SITE_NAME }}{% endblock %}</title>
-  <meta name="theme-color" content="#2b2e8c">
+  <meta name="theme-color" content="#f5f5f7">
   <link rel="manifest" href="{% url 'manifest' %}">
   <link rel="icon" href="{% static 'icons/icon-192.png' %}">
   <link rel="apple-touch-icon" href="{% static 'icons/icon-192.png' %}">
@@ -15,18 +15,18 @@
 {% block body %}
 <header class="topbar" id="topbar">
   <div class="inner">
-    <a class="brand" href="{% url 'dashboard' %}"><span class="logo">C</span>{{ PORTAL.SITE_NAME }}</a>
-    <button class="menu-toggle" aria-label="Menu" onclick="document.getElementById('topbar').classList.toggle('open')">&#9776;</button>
+    <a class="brand" href="{% url 'dashboard' %}">{% include "_brand.html" %}</a>
+    <button class="menu-toggle" aria-label="Menu" aria-expanded="false" onclick="this.setAttribute('aria-expanded', document.getElementById('topbar').classList.toggle('open'))">&#9776;</button>
     <nav class="nav">
       {% with u=request.resolver_match.url_name %}
-      <a href="{% url 'dashboard' %}" class="{% if u == 'dashboard' %}active{% endif %}">Dashboard</a>
+      <a href="{% url 'dashboard' %}" class="{% if u == 'dashboard' %}active{% endif %}">Home</a>
       <a href="{% url 'event_list' %}" class="{% if u == 'event_list' or u == 'event_detail' %}active{% endif %}">Events{% if nav_pending %}<span class="badge-count">{{ nav_pending }}</span>{% endif %}</a>
       <a href="{% url 'calendar' %}" class="{% if u == 'calendar' %}active{% endif %}">Calendar</a>
       <a href="{% url 'club_list' %}" class="{% if u == 'club_list' or u == 'club_detail' %}active{% endif %}">Clubs</a>
       {% if nav_sees_all %}<a href="{% url 'annual_report' %}" class="{% if u == 'annual_report' %}active{% endif %}">Reports</a>{% endif %}
       {% if nav_analytics %}<a href="{% url 'analytics' %}" class="{% if u == 'analytics' %}active{% endif %}">Analytics</a>{% endif %}
       {% if nav_is_office %}<a href="{% url 'people' %}" class="{% if u == 'people' or u == 'person_reset' %}active{% endif %}">Passwords</a>{% endif %}
-      {% if nav_can_propose %}<a href="{% url 'event_create' %}" class="{% if u == 'event_create' %}active{% endif %}">+ New proposal</a>{% endif %}
+      {% if nav_can_propose %}<a href="{% url 'event_create' %}" class="{% if u == 'event_create' %}active{% endif %}">New proposal</a>{% endif %}
       {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
       {% endwith %}
     </nav>
@@ -41,6 +41,16 @@
   {% for m in messages %}<div class="alert {{ m.tags }}">{{ m }}</div>{% endfor %}
   {% block content %}{% endblock %}
 </main>
+{% with u=request.resolver_match.url_name %}
+<nav class="tabbar" aria-label="Main pages">
+  <a href="{% url 'dashboard' %}"{% if u == 'dashboard' %} class="active"{% endif %}>Home</a>
+  <a href="{% url 'event_list' %}"{% if u == 'event_list' or u == 'event_detail' %} class="active"{% endif %}>Events</a>
+  <a href="{% url 'calendar' %}"{% if u == 'calendar' %} class="active"{% endif %}>Calendar</a>
+  {% if nav_can_propose %}<a href="{% url 'event_create' %}"{% if u == 'event_create' %} class="active"{% endif %}>New</a>
+  {% elif nav_analytics %}<a href="{% url 'analytics' %}"{% if u == 'analytics' %} class="active"{% endif %}>Analytics</a>
+  {% else %}<a href="{% url 'club_list' %}"{% if u == 'club_list' or u == 'club_detail' %} class="active"{% endif %}>Clubs</a>{% endif %}
+</nav>
+{% endwith %}
 <div class="install" id="install"><span>Install this portal as an app on your device</span><button id="install-btn">Install</button><button class="x" id="install-x" aria-label="Dismiss">&times;</button></div>
 {% endblock %}
 <script>

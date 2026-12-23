@@ -14,7 +14,7 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
-from django.views.decorators.cache import never_cache
+from django.views.decorators.cache import cache_control, never_cache
 from django.views.decorators.http import require_POST
 
 from . import analytics, attendance, report_format, workflow
@@ -82,6 +82,9 @@ def dashboard(request):
         )
 
     managed = clubs_managed_by(user)
+    coming = Event.objects.filter(status=S.APPROVED, end__gte=now).select_related("club", "venue").order_by("start")
+    ours = coming.filter(club__in=managed).first() if not sees_everything(user) else None
+    ctx.update(now=now, next_event=ours or coming.first(), next_is_ours=bool(ours))
     if managed.exists():
         club_events = Event.objects.filter(club__in=managed).select_related("club", "venue")
         todo = [e for e in club_events.exclude(status__in=[S.CLOSED, S.REJECTED, S.CANCELLED]) if e.needs_club_action]
@@ -89,6 +92,11 @@ def dashboard(request):
         ctx.update(
             managed=managed,
             todo=todo,
+            todo_list=todo if "stats" in ctx else todo[1:],  # without the numbers of the office, the first has its own tile
+            club_totals={
+                "events": club_events.filter(academic_year=year, status__in=Event.PUBLIC_STATUSES).count(),
+                "participants": club_events.filter(academic_year=year, status=S.CLOSED).aggregate(n=Sum("report__actual_participants"))["n"] or 0,
+            },
             in_review=club_events.filter(status__in=[S.SUBMITTED, S.REPORT_SUBMITTED]).order_by("start"),
             blocked=[c for c in managed if RULES["BLOCK_ON_OVERDUE_REPORT"] and c.overdue_reports()],
             recent=club_events.order_by("-updated_at")[:6],
@@ -512,6 +520,15 @@ def protected_file(request, path):
     resp = FileResponse(open(full, "rb"), content_type=ctype, as_attachment=not inline, filename=full.name)
     resp["Cache-Control"] = "private, max-age=3600"
     return resp
+
+
+@cache_control(public=True, max_age=86400)
+def brand_logo(request):
+    """The college logo, small. Public, because the login and check-in pages show it."""
+    logo = ReportDesign.load().logo
+    if not logo or not (picture := report_format.read_picture(logo, 600, keep_png=True)):
+        raise Http404
+    return HttpResponse(picture[0].getvalue(), content_type="image/png")
 
 
 # ===================================================================== installable app (PWA)

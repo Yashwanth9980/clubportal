@@ -983,3 +983,51 @@ class ArchiveTests(ReportTestCase):
         self.assertEqual(self.client.post(reverse("admin:events_eventreport_delete", args=[report.pk]), {"post": "yes"}).status_code, 403)
         self.client.post(reverse("admin:events_eventreport_changelist"), {"action": "delete_selected", "_selected_action": report.pk, "post": "yes"})
         self.assertTrue(EventReport.objects.filter(pk=report.pk).exists())
+
+
+class DesignTests(ReportTestCase):
+    def test_progress_line(self):
+        now, hour = timezone.now(), timedelta(hours=1)
+
+        def at(status, ended=True):
+            start = now - 3 * hour if ended else now + hour
+            progress = Event(status=status, start=start, end=start + hour).progress
+            self.assertEqual(len(progress), 5)
+            return [(i, *step) for i, step in enumerate(progress) if step[1] in ("now", "alarm")]
+
+        self.assertEqual(at("draft"), [(0, "Draft", "now")])
+        self.assertEqual(at("submitted"), [(1, "Awaiting approval", "now")])
+        self.assertEqual(at("rejected"), [(1, "Rejected", "alarm")])
+        self.assertEqual(at("approved", ended=False), [(2, "Coming up", "now")])
+        self.assertEqual(at("approved"), [(3, "Report due", "alarm")])
+        self.assertEqual(at("report_submitted"), [(3, "Report under review", "now")])
+        self.assertEqual(at("report_returned"), [(3, "Report sent back", "alarm")])
+        self.assertEqual(at("closed"), [])
+
+    def test_logo_is_shown_without_login(self):
+        url = reverse("brand_logo")
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("login")), url)
+        design = ReportDesign.load()
+        design.logo = jpeg("logo.jpg")
+        design.save()
+        self.assertContains(self.client.get(reverse("login")), url)
+        resp = self.client.get(url)
+        self.assertEqual(resp["Content-Type"], "image/png")
+        self.assertTrue(resp.content.startswith(b"\x89PNG"))
+
+    def test_home_shows_the_clubs_own_next_event_first(self):
+        def event(club, days, title):
+            start = timezone.now() + timedelta(days=days)
+            return Event.objects.create(club=club, title=title, description="d", status="approved", start=start, end=start + timedelta(hours=1))
+
+        other = event(Club.objects.create(name="Robo"), 1, "Sooner")
+        for user in (self.pres, self.outsider, self.admin):
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(reverse("dashboard")).context["next_event"], other)
+        ours = event(self.club, 5, "Later")
+        self.submitted()
+        self.client.force_login(self.pres)
+        ctx = self.client.get(reverse("dashboard")).context
+        self.assertEqual((ctx["next_event"], ctx["next_is_ours"]), (ours, True))
+        self.assertEqual(ctx["club_totals"], {"events": 2, "participants": 0})
