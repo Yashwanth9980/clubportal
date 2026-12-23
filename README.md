@@ -45,7 +45,7 @@ There are no licence fees: everything used here is open-source.
 - **Venue clashes** are flagged automatically.
 - Every action is recorded permanently in the event's history: who did it, when, and their comment.
 
-**What is stored:** proposals, decisions with reasons, reports, attendance sheets, bills, photos (compressed automatically), and the full history of every event, organised by academic year and club. Uploaded files are private: only logged-in users with permission can open them.
+**What is stored:** proposals, decisions with reasons, reports, attendance sheets, bills, photos (compressed automatically), and the full history of every event, organised by academic year and club. Uploaded files are private: only logged-in users with permission can open them. The exceptions are the college logo and the posters of approved events, which everyone can see.
 
 ---
 
@@ -226,6 +226,13 @@ The **Analytics** tab depends on who is logged in: the office sees whether propo
 
 Management accounts (group *Management (view only)*) can open and download but never change anything, even if someone also gives them a role in a club. Do not tick *Staff status* for them.
 
+### Page for students (no login)
+`/whats-on/` shows approved events that are happening now or coming up, to anyone. Share the link or print it as a QR code. Each event has its poster, date, venue, club and description, and buttons for registration and the Instagram post.
+
+The club adds the poster and links on the event page → **Page for students → Poster and links**, before or after approval, until the event ends. No second approval is needed; the office can correct or remove them, and the event's history shows every change. Links must start with `https://`.
+
+Never shown there: budget, report, remarks, history, resource person, names of people, the proposal's attachment and check-in lists. A cancelled event disappears at once.
+
 ### Printed event reports
 Every club report prints in the same format. Set it up once:
 1. Admin → **Report design**: upload the college logo. It is printed at the top of every report, and shown on the login page, in the menu and on the check-in form (everyone can see it there without logging in).
@@ -239,7 +246,7 @@ The reference, for example `Atria/DRONE/2026-27/001`, is given when the club fir
 ### When storage is nearly full
 Never delete reports to free space: their numbers would leave the analytics, and the files would stay on the disk. (Admin no longer allows deleting a submitted report.) Archive the files instead: **Reports → Archive old files** (office only).
 1. Choose the academic year and, if it is large, one club. Only events with an accepted report are included.
-2. Download the ZIP. It has each printed report with its photos, attendance sheet, bills and attachment. Keep it in two safe places; it contains private files.
+2. Download the ZIP. It has each printed report with its photos, attendance sheet, bills, attachment and poster. Keep it in two safe places; it contains private files.
 3. Type the code from `ARCHIVE CODE.txt` in the ZIP. The portal then removes only those files. The text of the reports and the analytics stay.
 
 To put files back, copy the folders from the ZIP into `data/media`, then clear the archive date: `python manage.py shell -c "from events.models import EventReport; EventReport.objects.filter(event_id=12).update(files_archived_at=None)"`.

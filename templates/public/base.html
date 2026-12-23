@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="public">
+<header class="topbar"><div class="inner"><a class="brand" href="{% url 'whats_on' %}">{% include "_brand.html" %}</a>
+  {% if user.is_authenticated %}<a class="btn small secondary" href="{% url 'dashboard' %}">Back to portal</a>{% else %}<a class="btn small secondary" href="{% url 'login' %}">Club login</a>{% endif %}</div></header>
+<main>{% block content %}{% endblock %}</main>
+</div>
+{% endblock %}

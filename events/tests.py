@@ -1098,3 +1098,135 @@ class OtherClubTests(ReportTestCase):
         self.assertEqual(self.client.get(reverse("event_list"), {"q": "Speaker-X"}).context["page"].paginator.count, 0)
         self.client.force_login(member)
         self.assertEqual(self.client.get(reverse("event_list"), {"q": "Speaker-X"}).context["page"].paginator.count, 1)
+
+
+class StudentPageTests(ReportTestCase):
+    def event(self, days=2, status="approved", club=None, **kw):
+        start = timezone.now() + timedelta(days=days)
+        return Event.objects.create(**{"club": club or self.club, "title": "Sky <b>Race", "description": "Come & fly", "status": status, "start": start, "end": start + timedelta(hours=2), **kw})
+
+    def save(self, event, **data):
+        return self.client.post(reverse("edit_page", args=[event.pk]), {"registration_url": "", "instagram_url": "", **data})
+
+    def test_only_approved_events_without_private_details(self):
+        e = self.event(estimated_budget=77777, budget_source="Sponsor-X", requirements="Need-X", resource_person="Speaker-X", office_remarks="Remark-X",
+                       attachment="x/plan-X.pdf", created_by=self.pres, expected_participants=4321)
+        ActivityLog.objects.create(event=e, actor=self.pres, action="x", comment="Comment-X", from_status="approved", to_status="approved")
+        Attendee.objects.create(event=e, name="Student-X", email="s-x@example.com", phone="9999900000")
+        url, home = reverse("public_event", args=[e.pk]), reverse("whats_on")
+        for page in (home, url):
+            text = self.client.get(page).content.decode()
+            self.assertIn("Sky &lt;b&gt;Race", text)
+            for private in ("77,777", "77777", "Sponsor-X", "Need-X", "Speaker-X", "Remark-X", "plan-X", "Comment-X", "Student-X", "s-x@", "99999", "4321", "Submitted by"):
+                self.assertNotIn(private, text)
+        for status in Event.Status.values:
+            Event.objects.filter(pk=e.pk).update(status=status)
+            shown = status in ("approved", "report_submitted", "report_returned", "closed")
+            self.assertEqual(self.client.get(url).status_code, 200 if shown else 404, status)
+            self.assertEqual("Race" in self.client.get(home).content.decode(), shown, status)
+            self.assertEqual(self.client.post(url, {"title": "x"}).status_code, 200 if shown else 404)
+        e.refresh_from_db()
+        self.assertEqual(e.title, "Sky <b>Race")
+
+    def test_list(self):
+        robo = Club.objects.create(name="Robo")
+        self.event(days=-3)
+        self.event(days=9, title="Later", club=robo)
+        now, soon = self.event(days=-0.04, title="Now"), self.event(days=1, title="Soon", registration_url="https://forms.gle/x")
+        page = self.client.get(reverse("whats_on"))
+        self.assertEqual(([x["title"] for x in page.context["happening"]], [x["title"] for x in page.context["coming"]]), (["Now"], ["Soon", "Later"]))
+        for query, titles in (({"q": "robo"}, ["Later"]), ({"club": robo.pk}, ["Later"]), ({"q": "zzz"}, []), ({"club": "1 or 1=1"}, ["Soon", "Later"]), ({"club": "9" * 50}, ["Soon", "Later"])):
+            self.assertEqual([x["title"] for x in self.client.get(reverse("whats_on"), query).context["coming"]], titles, query)
+        self.assertContains(self.client.get(reverse("public_event", args=[soon.pk])), 'href="https://forms.gle/x"')
+        Event.objects.filter(pk=soon.pk).update(start=now.start - timedelta(days=2), end=now.start - timedelta(days=1))
+        over = self.client.get(reverse("public_event", args=[soon.pk]))
+        self.assertContains(over, "This event is over")
+        self.assertNotContains(over, "forms.gle")
+
+    def test_links(self):
+        e = self.event()
+        self.client.force_login(self.pres)
+        for bad in ("http://forms.gle/x", "javascript:alert(1)", "https://user:pw@forms.gle/x", "https://google.com@evil.example/", "https://localhost/", "https://127.0.0.1/",
+                    "https://forms.gle:8443/x", "https://f\u043erms.gle/x", "data:text/html,x", "https://", "//evil"):
+            self.assertEqual(self.save(e, registration_url=bad).status_code, 200, bad)
+        for bad in ("https://instagram.com.evil.example/p/x", "https://evil.example/instagram.com", "https://notinstagram.com/p/x"):
+            self.assertEqual(self.save(e, instagram_url=bad).status_code, 200, bad)
+        e.refresh_from_db()
+        self.assertEqual((e.registration_url, e.instagram_url), ("", ""))
+        self.assertEqual(self.save(e, registration_url="forms.gle/abc", instagram_url="https://www.instagram.com/p/abc/?igsh=1").status_code, 302)
+        e.refresh_from_db()
+        self.assertEqual((e.registration_url, e.instagram_url), ("https://forms.gle/abc", "https://www.instagram.com/p/abc/?igsh=1"))
+        self.assertIn("Registration link: https://forms.gle/abc", e.activity.get().comment)
+
+    def test_poster(self):
+        from PIL import Image
+
+        e = self.event(status="submitted")
+        exif = Image.Exif()
+        exif[0x010E] = "SECRETPLACE"
+        big = BytesIO()
+        Image.new("RGB", (3000, 2000), "red").save(big, "JPEG", exif=exif)
+        self.client.force_login(self.pres)
+        self.assertEqual(self.save(e, poster=SimpleUploadedFile("a.jpg", b"<script>")).status_code, 200)
+        self.assertEqual(self.save(e, poster=SimpleUploadedFile("a.svg", b"<svg/>")).status_code, 200)
+        self.assertEqual(self.save(e, poster=SimpleUploadedFile("a.jpg", big.getvalue())).status_code, 302)
+        e.refresh_from_db()
+        first = e.poster.name
+        full, small = (reverse("public_poster", args=[e.pk, size]) for size in ("full", "small"))
+        self.client.logout()
+        self.assertEqual(self.client.get(full).status_code, 404)  # not approved yet
+        self.assertEqual(self.client.get(reverse("protected_file", args=[first])).status_code, 302)
+        Event.objects.filter(pk=e.pk).update(status="approved")
+        for url, edge in ((full, 1400), (small, 560)):
+            data = b"".join(self.client.get(url).streaming_content)
+            self.assertNotIn(b"SECRETPLACE", data)
+            self.assertEqual(max(Image.open(BytesIO(data)).size), edge)
+        self.assertContains(self.client.get(reverse("whats_on")), small)
+        self.client.force_login(self.pres)
+        clear = BytesIO()
+        Image.new("RGBA", (50, 50), (0, 0, 0, 0)).save(clear, "PNG")
+        self.save(e, poster=SimpleUploadedFile("b.png", clear.getvalue()))
+        e.refresh_from_db()
+        self.assertFalse(default_storage.exists(first) or default_storage.exists(first.replace(".jpg", "-small.jpg")))
+        with default_storage.open(e.poster.name) as f:
+            self.assertEqual(Image.open(f).getpixel((5, 5)), (255, 255, 255))
+        second = e.poster.name
+        self.save(e, remove_poster="on")
+        e.refresh_from_db()
+        self.assertEqual((e.poster.name, default_storage.exists(second)), ("", False))
+        self.assertEqual(self.client.get(full).status_code, 404)
+
+    def test_who_can_edit(self):
+        e = self.event()
+        member, viewer = (get_user_model().objects.create_user(n) for n in ("member", "viewer"))
+        Membership.objects.create(user=member, club=self.club, role="member")
+        viewer.groups.add(Group.objects.get(name=Roles.VIEWER))
+        Membership.objects.create(user=self.outsider, club=Club.objects.create(name="Robo"), role="president")
+        self.assertEqual(self.save(e, registration_url="https://a.example/").status_code, 302)  # to the login page
+        for user in (member, viewer, self.outsider):
+            self.client.force_login(user)
+            self.assertEqual(self.save(e, registration_url="https://a.example/").status_code, 403)
+        e.refresh_from_db()
+        self.assertEqual(e.registration_url, "")
+        self.client.force_login(self.pres)
+        self.assertEqual(self.save(e, registration_url="https://a.example/").status_code, 302)
+        Event.objects.filter(pk=e.pk).update(start=timezone.now() - timedelta(days=2), end=timezone.now() - timedelta(days=1))
+        self.assertEqual(self.save(e).status_code, 403)  # over: only the office
+        self.client.force_login(self.admin)
+        self.assertEqual(self.save(e).status_code, 302)
+        e.refresh_from_db()
+        self.assertEqual(e.registration_url, "")
+
+    def test_archive_takes_the_poster(self):
+        e = self.submitted().event
+        self.client.force_login(self.admin)
+        self.save(e, poster=jpeg("p.jpg"))
+        workflow.perform(self.admin, Event.objects.get(pk=e.pk), "accept_report")
+        report = EventReport.objects.get(event=e)
+        name = report.event.poster.name
+        self.assertIn(name, archive.file_names(report))
+        archive.remove_files(self.admin, [report])
+        self.assertFalse(default_storage.exists(name) or default_storage.exists(name.replace(".jpg", "-small.jpg")))
+        self.assertEqual(self.client.get(reverse("public_poster", args=[e.pk, "full"])).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("public_event", args=[e.pk])), "poster-full")
+        self.assertEqual(self.client.get(e.get_absolute_url()).status_code, 200)

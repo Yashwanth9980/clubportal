@@ -1,0 +1,16 @@
+{% extends "public/base.html" %}
+{% block title %}What's on · {{ PORTAL.SITE_NAME }}{% endblock %}
+{% block head %}<meta name="description" content="Events of the student clubs: happening now and coming up.">{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1 class="hello">What's on.</h1><span class="muted">Events of our student clubs</span></div></div>
+{% if clubs or q or club %}
+<form class="card filters" method="get">
+  <div class="field"><label for="q">Search</label><input type="search" id="q" name="q" value="{{ q }}" maxlength="100" placeholder="Event or club"></div>
+  <div class="field"><label for="club">Club</label><select id="club" name="club"><option value="">All clubs</option>{% for c in clubs %}<option value="{{ c.pk }}"{% if c.pk|stringformat:"s" == club %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+  <div class="btn-row"><button class="btn">Show</button>{% if q or club %}<a class="btn secondary" href="{% url 'whats_on' %}">Clear</a>{% endif %}</div>
+</form>
+{% endif %}
+{% if happening %}<h2><span class="badge bad" style="font-size:1.28rem">Happening now</span></h2>{% include "public/_tiles.html" with events=happening %}{% endif %}
+{% if coming %}<h2>Coming up</h2>{% include "public/_tiles.html" with events=coming %}{% endif %}
+{% if not happening and not coming %}<div class="card empty">{% if q or club %}No events match. Try another word or club.{% else %}No events planned right now. Please check again soon.{% endif %}</div>{% endif %}
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Page for students · {{ PORTAL.SITE_NAME }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Page for students</h1><span class="muted">{{ event.title }} · {{ event.club.name }}</span></div>
+  <a class="btn secondary" href="{{ event.get_absolute_url }}">Back to event</a>
+</div>
+<div class="alert info">Everyone can see the poster and links, without login, once the event is approved. Do not put phone numbers or other private details on the poster unless they are meant for everyone.</div>
+{% if form.non_field_errors %}<div class="alert error">{{ form.non_field_errors }}</div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="card">{% csrf_token %}
+  <div class="form-grid">
+    <div class="field full{% if form.poster.errors %} has-error{% endif %}"><label for="id_poster">Poster</label>
+      {% if poster %}<img class="poster-thumb" src="{% url 'protected_file' poster %}" alt="Current poster" style="max-width:260px">
+      <label style="font-weight:500">{{ form.remove_poster }} Remove this poster</label><span class="help">Or choose a new one:</span>{% endif %}
+      {{ form.poster }}<span class="help">{{ form.poster.help_text }}</span>
+      {% if form.poster.errors %}<ul class="errors">{% for e in form.poster.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}</div>
+    {% with field=form.registration_url full=True %}{% include "events/_field.html" %}{% endwith %}
+    {% with field=form.instagram_url full=True %}{% include "events/_field.html" %}{% endwith %}
+  </div>
+  <button class="btn" style="margin-top:1.3rem">Save</button>
+</form>
+{% endblock %}

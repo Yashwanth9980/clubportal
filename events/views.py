@@ -236,6 +236,8 @@ def event_detail(request, pk):
         "comment_needed": ", ".join(a.label for a in actions if a.needs_comment),
         "can_edit": workflow.can_edit_proposal(user, event),
         "can_edit_report": workflow.can_edit_report(user, event),
+        "can_edit_page": workflow.can_edit_page(user, event),
+        "is_public": event.status in Event.PUBLIC_STATUSES,
         "can_see_private": _can_see_private(user, event),
         "results": report_format.results(report) if report else [],
         "activity": event.activity.select_related("actor"),  # shown with can_see_private, like the report and the money
@@ -512,6 +514,8 @@ def protected_file(request, path):
         owner, private = r.event, True
     elif (p := ReportPhoto.objects.filter(image=path).select_related("report__event").first()):
         owner = p.report.event
+    elif (e := Event.objects.filter(poster=path).first()):
+        owner = e
     if owner is not None:
         _event_for(user, owner.pk)
         if private and not _can_see_private(user, owner):
