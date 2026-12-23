@@ -126,7 +126,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .greeting .anim { width: 132px; margin: 0; }
 .greeting .anim + div { flex: 1; }
 .with-anim .anim { margin: 0; }
-.login .anim { position: absolute; right: 2.8rem; bottom: 2.8rem; width: min(32%, 300px); margin: 0; }
+.login .anim { align-self: flex-end; width: min(40%, 24vh, 300px); margin: 0; }
 
 /* ---------- status: a coloured dot and words ---------- */
 .badge { display: inline-flex; align-items: center; gap: .45rem; font-size: .88rem; font-weight: 550; white-space: nowrap; letter-spacing: 0; }
@@ -292,7 +292,7 @@ input[type=radio], input[type=checkbox] { accent-color: var(--ink); }
 .login .side .brand .logo { background: #fff; color: var(--ink); }
 .login .side .plate { align-self: flex-start; background: #fff; border-radius: 18px; padding: .7rem 1rem; }
 .login .side .plate img { display: block; max-width: 230px; max-height: 64px; }
-.login .words { font-size: clamp(4rem, 8.6vw, 7.4rem); line-height: 1.02; }
+.login .words { font-size: clamp(3rem, min(7.4vw, 12vh), 7.4rem); line-height: 1.02; white-space: nowrap; }
 .login .words i { color: #ff3b43; font-style: normal; }
 .login .form { display: grid; place-items: center; padding: 2rem 1.4rem; }
 .login .form > div { width: 100%; max-width: 360px; }
@@ -377,7 +377,7 @@ input[type=radio], input[type=checkbox] { accent-color: var(--ink); }
   .greeting .anim { width: 92px; }
   .greeting .anim + div { flex: 1 1 0; }
   .with-anim .anim { width: 104px; align-self: flex-start; }
-  .login .anim { top: 1.2rem; right: 1.2rem; bottom: auto; width: min(84px, 22vw); }
+  .login .anim { position: absolute; top: 1.2rem; right: 1.2rem; width: min(84px, 22vw); }
   .login .side .plate img { max-width: min(230px, 45vw); }
   .stat { min-height: 128px; }
   .stat .num { font-size: 3.5rem; }
@@ -391,7 +391,6 @@ input[type=radio], input[type=checkbox] { accent-color: var(--ink); }
   .login { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .login .side { padding: 1.3rem 1.3rem 1.6rem; gap: 1.6rem; }
   .login .words { font-size: 3.1rem; }
-  .login .words br.wide { display: none; }
   .login .form { place-items: start center; padding: 1.8rem 1.3rem; }
   .btn.small { min-height: 40px; }
   input[type=file] { padding: .5rem 0; max-width: 100%; }

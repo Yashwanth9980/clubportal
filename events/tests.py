@@ -1234,6 +1234,14 @@ class StudentPageTests(ReportTestCase):
 
 
 class SampleDataTests(ReportTestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()  # of its own: tests that run at the same time share the other one
+        self.addCleanup(folder.cleanup)
+        own = override_settings(MEDIA_ROOT=folder.name)
+        own.enable()
+        self.addCleanup(own.disable)
+        super().setUp()
+
     def run_it(self, action):
         out = StringIO()
         call_command("sample_data", action, stdout=out)
@@ -1242,6 +1250,7 @@ class SampleDataTests(ReportTestCase):
     def test_add_and_remove_leave_everything_else_alone(self):
         own_event = self.submitted().event
         own_club = Club.objects.create(name="Code Club", report_code="AI")  # same name as one sample club, short form of another
+        draft = Event.objects.create(club=own_club, title="Private plan", description="d", start=own_event.start, end=own_event.end)
         models = [Club, Event, EventReport, ReportPhoto, Membership, get_user_model(), ActivityLog, Attendee, Venue, AcademicYear]
         before = [set(m.objects.values_list("pk", flat=True)) for m in models]
         folder = Path(settings.MEDIA_ROOT)
@@ -1249,8 +1258,8 @@ class SampleDataTests(ReportTestCase):
 
         text = self.run_it("add")
         password = re.search(r"all of them: (\S+)", text)[1]
-        self.assertEqual(Event.objects.count(), 31)
-        self.assertEqual(Club.objects.filter(name="Code Club").count(), 1)
+        self.assertEqual(Event.objects.count(), 32)
+        self.assertEqual((own_club.events.count(), own_club.memberships.count()), (1, 0))
         self.assertGreater(len({f for f in folder.rglob("*") if f.is_file()} - files), 100)
         with self.assertRaises(CommandError):
             self.run_it("add")
@@ -1264,9 +1273,12 @@ class SampleDataTests(ReportTestCase):
                 self.assertEqual(self.client.get(reverse(page)).status_code, 200)
         report = EventReport.objects.get(event__title="Inter-college Coding Sprint")
         self.assertEqual(self.client.get(reverse("report_pdf", args=[EventReport.objects.get(event__title="AI in Healthcare").event_id])).status_code, 200)
-        self.assertEqual(report.event.club, own_club)
+        self.assertEqual((report.event.club.name, report.reference.split("/")[1]), ("Code Club (sample)", "CODE"))
+        self.assertIn("/AI-SAMPLE/", EventReport.objects.get(event__title="AI in Healthcare").reference)
+        self.client.login(username="demo_code", password=password)
+        self.assertEqual(self.client.get(draft.get_absolute_url()).status_code, 404)  # nothing of the real club with that name
 
-        self.assertIn("30 events and 5 clubs", self.run_it("remove"))
+        self.assertIn("30 events and 6 clubs", self.run_it("remove"))
         self.assertEqual([set(m.objects.values_list("pk", flat=True)) for m in models], before)
         self.assertEqual({f for f in folder.rglob("*") if f.is_file()}, files)
         self.assertTrue(Event.objects.filter(pk=own_event.pk).exists())
