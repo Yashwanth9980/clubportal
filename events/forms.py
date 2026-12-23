@@ -1,10 +1,12 @@
 import os
+from io import BytesIO
 
 from django import forms
 from django.conf import settings
+from django.core.files.base import ContentFile
 from django.utils import timezone
 
-from .models import Club, Event, EventReport, Venue
+from .models import Club, Event, EventReport, Venue, small_poster
 from .report_format import next_number, number_taken, reference_head, result_fields
 
 RULES = settings.PORTAL
@@ -70,6 +72,63 @@ class EventForm(forms.ModelForm):
         if not data.get("venue") and not data.get("venue_other"):
             self.add_error("venue", "Choose a venue or type one in 'Other venue'.")
         return data
+
+
+class EventPageForm(forms.ModelForm):
+    """The poster and links for students. The poster is always saved as a new JPEG, which also removes
+    hidden data such as the place where a photo was taken."""
+
+    POSTER_EDGE, SMALL_EDGE = 1400, 560
+
+    registration_url = forms.URLField(label="Registration link", required=False, max_length=500, assume_scheme="https",
+                                      widget=forms.URLInput(attrs={"placeholder": "https://forms.gle/…"}), help_text="Google Form or any other page where students register.")
+    instagram_url = forms.URLField(label="Instagram post", required=False, max_length=500, assume_scheme="https",
+                                   widget=forms.URLInput(attrs={"placeholder": "https://www.instagram.com/p/…"}), help_text="Open the post in Instagram → Share → Copy link.")
+
+    class Meta:
+        model = Event
+        fields = ["poster", "registration_url", "instagram_url"]
+        widgets = {"poster": forms.FileInput(attrs={"accept": "image/jpeg,image/png,image/webp"})}
+        help_texts = {"poster": "JPG, PNG or WebP. It is made smaller automatically."}
+
+    remove_poster = forms.BooleanField(label="Remove the poster", required=False)
+
+    def clean_poster(self):
+        poster = self.cleaned_data.get("poster")
+        if "poster" not in self.changed_data or not poster:
+            return poster
+        check_file(poster, IMG_EXT)
+        try:
+            self.small = self._jpeg(poster, self.SMALL_EDGE)
+            return ContentFile(self._jpeg(poster, self.POSTER_EDGE), name="poster.jpg")
+        except Exception:  # Pillow raises many kinds of errors for damaged pictures
+            raise forms.ValidationError("This picture could not be read. Save it again as JPG or PNG.")
+
+    @staticmethod
+    def _jpeg(uploaded, edge):
+        from PIL import Image, ImageOps
+
+        uploaded.seek(0)
+        img = ImageOps.exif_transpose(Image.open(uploaded)).convert("RGBA")
+        img.thumbnail((edge, edge))
+        page = Image.new("RGB", img.size, "white")  # see-through parts become white
+        page.paste(img, mask=img.getchannel("A"))
+        data = BytesIO()
+        page.save(data, "JPEG", quality=82, optimize=True)
+        return data.getvalue()
+
+    def save_page(self, old_poster):
+        """Saves only these fields, so a decision of the office at the same moment is not overwritten."""
+        event, storage = self.instance, Event._meta.get_field("poster").storage
+        uploaded = hasattr(self, "small")
+        if self.cleaned_data["remove_poster"] and not uploaded:
+            event.poster = ""
+        event.save(update_fields=[*self.Meta.fields, "updated_at"])
+        if uploaded:
+            storage.save(small_poster(event.poster.name), ContentFile(self.small))
+        if old_poster and old_poster != event.poster.name:
+            storage.delete(old_poster)
+            storage.delete(small_poster(old_poster))
 
 
 class ReportForm(forms.ModelForm):

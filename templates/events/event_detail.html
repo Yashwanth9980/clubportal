@@ -96,6 +96,18 @@
   </div>
 
   <div>
+    {% if can_edit_page or can_see_private and is_public %}
+    <section class="card">
+      <h2>Page for students</h2>
+      {% if event.poster and not report.files_archived_at %}<a href="{% url 'protected_file' event.poster.name %}" target="_blank" rel="noopener"><img class="poster-thumb" src="{% url 'protected_file' event.poster.name %}" alt="Poster" loading="lazy"></a>{% endif %}
+      <p class="muted">{% if is_public %}Anyone can see this event, without login.{% else %}Students see this event after approval.{% endif %}
+        {% if not event.poster %}No poster yet.{% endif %} {% if not event.registration_url %}No registration link yet.{% endif %} {% if not event.instagram_url %}No Instagram post yet.{% endif %}</p>
+      <div class="btn-row">
+        {% if can_edit_page %}<a class="btn{% if is_office %} secondary{% endif %}" href="{% url 'edit_page' event.pk %}">Poster and links</a>{% endif %}
+        {% if is_public %}<a class="btn secondary" href="{% url 'public_event' event.pk %}">View page</a>{% endif %}
+      </div>
+    </section>
+    {% endif %}
     {% if show_checkin %}
     <section class="card">
       <h2>QR check-in{% if checkin_open %} <span class="badge ok">Open</span>{% endif %}</h2>

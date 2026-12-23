@@ -1,0 +1,34 @@
+{% extends "public/base.html" %}
+{% block title %}{{ e.title }} · {{ PORTAL.SITE_NAME }}{% endblock %}
+{% block head %}
+<meta name="description" content="{{ e.club }} · {{ e.start|date:"d M Y, h:i A" }} · {{ e.venue }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ e.title }}">
+<meta property="og:description" content="{{ e.club }} · {{ e.start|date:"d M Y, h:i A" }} · {{ e.venue }}">
+<meta property="og:url" content="{{ page_url }}">
+{% if poster_url %}<meta property="og:image" content="{{ poster_url }}">{% endif %}
+{% endblock %}
+{% block content %}
+<p><a href="{% url 'whats_on' %}">&larr; All events</a></p>
+<div class="public-event">
+  <div class="pic{% if not e.poster %} dark{% endif %}">{% if e.poster %}<a href="{{ e.poster }}" target="_blank" rel="noopener"><img src="{{ e.poster }}" alt="Poster of {{ e.title }}"></a>{% else %}<canvas class="anim" data-anim="{{ e.animation }}" width="21" height="17" aria-hidden="true"></canvas>{% endif %}</div>
+  <section class="card">
+    {% if e.now %}<span class="badge bad">Happening now</span>{% elif e.over %}<span class="badge">This event is over</span>{% else %}<span class="badge ok">Coming up</span>{% endif %}
+    <div class="date dot">{{ e.start|date:"d M" }}</div>
+    <h1>{{ e.title }}</h1>
+    <p class="muted">{{ e.type }} by {{ e.club }}</p>
+    {% if e.registration or e.instagram %}
+    <div class="go">
+      {% if e.registration %}<a class="btn" href="{{ e.registration }}" target="_blank" rel="noopener noreferrer nofollow">Register<small>opens {{ e.registration_host }}</small></a>{% endif %}
+      {% if e.instagram %}<a class="btn secondary" href="{{ e.instagram }}" target="_blank" rel="noopener noreferrer nofollow">View on Instagram<small>opens instagram.com</small></a>{% endif %}
+    </div>
+    {% endif %}
+    <dl class="kv" style="margin-top:1.4rem">
+      <dt>When</dt><dd>{{ e.start|date:"l, d F Y, h:i A" }} – {% if e.start|date:"Ymd" == e.end|date:"Ymd" %}{{ e.end|date:"h:i A" }}{% else %}{{ e.end|date:"l, d F Y, h:i A" }}{% endif %}</dd>
+      <dt>Venue</dt><dd>{{ e.venue }}</dd>
+      <dt>For</dt><dd>{{ e.audience }}</dd>
+      <dt>About</dt><dd class="prose">{{ e.description }}</dd>
+    </dl>
+  </section>
+</div>
+{% endblock %}

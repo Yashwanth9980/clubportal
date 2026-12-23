@@ -1,0 +1,13 @@
+<div class="poster-grid">
+  {% for e in events %}
+  <a class="card" href="{{ e.url }}">
+    <div class="pic dark">{% if e.poster_small %}<img src="{{ e.poster_small }}" alt="" loading="lazy">{% else %}<canvas class="anim" data-anim="{{ e.animation }}" width="21" height="17" aria-hidden="true"></canvas>{% endif %}</div>
+    <div class="text">
+      <div class="when"><span class="dot">{{ e.start|date:"d M" }}</span><span class="muted">{{ e.start|date:"h:i A" }}</span></div>
+      <h3>{{ e.title }}</h3>
+      <p class="muted">{{ e.club }}<br>{{ e.venue }}</p>
+      <span class="chip">{{ e.audience }}</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>

@@ -4,8 +4,10 @@ import uuid
 from datetime import date, timedelta
 from fnmatch import fnmatchcase
 from io import BytesIO
+from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.core.files.base import ContentFile
 from django.db import models
@@ -280,6 +282,39 @@ def upload_path(instance, filename, kind):
     return f"{year}/{club}/event-{event.pk or 'new'}/{kind}-{uuid.uuid4().hex[:10]}{ext}"
 
 
+def poster_path(instance, filename):
+    return upload_path(instance, filename, "poster")
+
+
+def small_poster(name):
+    """The name of the small copy that is saved beside every poster."""
+    return name.removesuffix(".jpg") + "-small.jpg"
+
+
+def link_host(url):
+    """The site a link opens, without www."""
+    try:
+        return (urlsplit(url).hostname or "").removeprefix("www.")
+    except ValueError:
+        return ""
+
+
+def validate_link(url):
+    """Links that students see: a normal https address, with nothing in it that hides where it goes."""
+    try:
+        parts = urlsplit(url)
+        odd = parts.scheme != "https" or parts.username is not None or parts.password is not None or parts.port not in (None, 443)
+    except ValueError:
+        odd = True
+    if odd or not re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]", parts.hostname or ""):
+        raise ValidationError("Use a normal link that starts with https://")
+
+
+def validate_instagram(url):
+    if link_host(url) not in ("instagram.com", "m.instagram.com"):
+        raise ValidationError("Use a link from instagram.com.")
+
+
 def proposal_attachment_path(instance, filename):
     return upload_path(instance, filename, "proposal")
 
@@ -343,7 +378,7 @@ class Event(models.Model):
     academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT, null=True, blank=True, related_name="events")
     title = models.CharField(max_length=200)
     event_type = models.CharField(max_length=20, choices=EventType.choices, default=EventType.WORKSHOP)
-    description = models.TextField(help_text="What will happen, why, and for whom (about 150 words).")
+    description = models.TextField(help_text="What will happen, why, and for whom (about 150 words). Students see this text without login once the event is approved.")
     start = models.DateTimeField("Starts")
     end = models.DateTimeField("Ends")
     venue = models.ForeignKey(Venue, on_delete=models.SET_NULL, null=True, blank=True, related_name="events")
@@ -354,7 +389,11 @@ class Event(models.Model):
     estimated_budget = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     budget_source = models.CharField(max_length=150, blank=True, help_text="Club funds, sponsor, registration fee…")
     requirements = models.TextField(blank=True, help_text="Hall, projector, mic, permissions, transport…")
-    attachment = models.FileField(upload_to=proposal_attachment_path, blank=True, help_text="Brochure, schedule or poster (optional).")
+    attachment = models.FileField(upload_to=proposal_attachment_path, blank=True, help_text="Brochure, schedule or budget (optional). Not shown to students.")
+    # shown to everyone, without login, once the event is approved (events/public.py)
+    poster = models.ImageField(upload_to=poster_path, blank=True)
+    registration_url = models.URLField("registration link", max_length=500, blank=True, validators=[validate_link])
+    instagram_url = models.URLField("Instagram post", max_length=500, blank=True, validators=[validate_link, validate_instagram])
 
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, db_index=True)
     office_remarks = models.TextField(blank=True)

@@ -77,6 +77,13 @@ def can_edit_report(user, event):
     return event.awaiting_report or event.status == S.REPORT_RETURNED
 
 
+def can_edit_page(user, event):
+    """The poster and links for students: the club until the event ends, the office always."""
+    if event.status in (S.REJECTED, S.CANCELLED):
+        return False
+    return is_office(user) or (event.end > timezone.now() and can_manage(user, event))
+
+
 def _actor_ok(user, event, action):
     office = is_office(user)
     club = can_manage(user, event)

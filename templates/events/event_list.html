@@ -4,6 +4,7 @@
 <div class="page-head">
   <div><h1>Events</h1><span class="muted">{{ page.paginator.count }} event{{ page.paginator.count|pluralize }}</span></div>
   <div class="btn-row">
+    <a class="btn secondary" href="{% url 'whats_on' %}">Page for students</a>
     {% if nav_sees_all %}<a class="btn secondary" href="?{{ params }}{% if params %}&{% endif %}export=csv">Download Excel (CSV)</a>{% endif %}
     {% if nav_can_propose %}<a class="btn" href="{% url 'event_create' %}">New proposal</a>{% endif %}
   </div>

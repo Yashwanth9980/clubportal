@@ -101,7 +101,7 @@ class EventAdmin(admin.ModelAdmin):
     list_filter = ("status", "club", "academic_year", "event_type")
     search_fields = ("title", "description", "resource_person")
     date_hierarchy = "start"
-    readonly_fields = ("created_by", "submitted_at", "decided_by", "decided_at", "created_at", "updated_at")
+    readonly_fields = ("poster", "registration_url", "instagram_url", "created_by", "submitted_at", "decided_by", "decided_at", "created_at", "updated_at")
     inlines = [ActivityInline]
 
     def save_model(self, request, obj, form, change):

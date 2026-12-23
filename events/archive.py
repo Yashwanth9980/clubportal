@@ -17,7 +17,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
 
-from .models import AcademicYear, Club, Event, EventReport, is_office
+from .models import AcademicYear, Club, Event, EventReport, is_office, small_poster
 from .report_format import build_pdf
 from .workflow import log_activity
 
@@ -35,7 +35,7 @@ def waiting(year=None, club=None):
 
 
 def file_names(report):
-    fields = [report.event.attachment, report.attendance_file, report.bills_file, *(p.image for p in report.photos.all())]
+    fields = [report.event.attachment, report.event.poster, report.attendance_file, report.bills_file, *(p.image for p in report.photos.all())]
     return [f.name for f in fields if f]
 
 
@@ -123,6 +123,8 @@ def remove_files(user, reports):
         freed += _size(names)
         for name in names:
             default_storage.delete(name)
+        if report.event.poster:
+            default_storage.delete(small_poster(report.event.poster.name))
         report.files_archived_at = timezone.now()
         report.save(update_fields=["files_archived_at"])
         log_activity(report.event, user, "Archived files", f"{len(names)} file(s) removed from the portal")
