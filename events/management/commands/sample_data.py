@@ -29,6 +29,7 @@ from events.models import (
 from events.report_format import FONT_DIR, assign_reference, result_fields
 
 MARK = "Sample club, added to show the portal."
+SUFFIX = " (sample)"  # added to the name if there already is a club with that name
 NOTE = "(Sample event, added to show the portal.)"
 OFFICE = "demo_office"  # only a name in the history: it cannot log in
 VIEWER = "demo_management"
@@ -169,6 +170,7 @@ class Command(BaseCommand):
         self.stdout.write("  " + ", ".join(n for n in self.names if n != OFFICE))
         self.stdout.write(f"Password for all of them: {password}")
         self.stdout.write("Write it down now. It is not shown again.")
+        self.stdout.write(f"Keep it private: like every management account, {VIEWER} can see the real clubs too.")
 
     def _user(self, username, first, last, password=None):
         user = get_user_model()(username=username, first_name=first, last_name=last, is_active=password is not None)
@@ -182,10 +184,12 @@ class Command(BaseCommand):
         self._user(VIEWER, "Management", "(sample)", password).groups.add(Group.objects.get(name=Roles.VIEWER))
         clubs = {}
         for key, (name, short, code, category, _) in CLUBS.items():
-            club = Club.objects.filter(name__iexact=name).first()
-            if club is None:
-                code = None if Club.objects.filter(report_code__iexact=code).exists() else code
-                club = Club.objects.create(name=name, short_name=short, report_code=code, category=category, description=MARK)
+            # Never a club that is already there: the sample president would see its reports.
+            if Club.objects.filter(name__iexact=name).exists():
+                name, short = name + SUFFIX, short + SUFFIX
+            if Club.objects.filter(report_code__iexact=code).exists():
+                code += "-SAMPLE"
+            club = Club.objects.create(name=name, short_name=short, report_code=code, category=category, description=MARK)
             user = self._user(f"demo_{key}", name, "President", password)
             user.last_login = self.now - timedelta(days=75 if key == "drama" else 1 + len(key))
             user.save(update_fields=["last_login"])
@@ -310,7 +314,7 @@ class Command(BaseCommand):
             count = events.count()
             events.delete()
             self.users.delete()
-            sample = Club.objects.filter(description=MARK, name__in=[c[0] for c in CLUBS.values()])
+            sample = Club.objects.filter(description=MARK, name__in=[c[0] + end for c in CLUBS.values() for end in ("", SUFFIX)])
             unused = sample.filter(events=None, memberships=None, faculty_coordinators=None)
             clubs = unused.count()
             Club.objects.filter(pk__in=list(unused.values_list("pk", flat=True))).delete()
