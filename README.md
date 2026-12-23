@@ -233,7 +233,7 @@ Every club report prints in the same format. Set it up once:
 
 Clubs fill in the report as usual; the *Results* questions depend on the type of event. **Download report (PDF)** on the event page gives an A4 report to print and sign. It is marked DRAFT until the office accepts the report.
 
-The reference, for example `Atria/DRONE/2026-27/001`, is given when the club first submits the report and never changes. The year is the academic year of the event, and each club starts at 001 every year. A report submitted before its club had a short form is numbered when the short form is entered.
+The reference, for example `Atria/DRONE/2026-27/001`, is given when the club first submits the report. The year is the academic year of the event, and each club starts at 001 every year. The club can type a different last number in the report form, before submitting or when the report is sent back; two reports of a club cannot have the same number in a year. Later automatic numbers continue after the highest one. A report submitted before its club had a short form is numbered when the short form is entered.
 
 ### QR check-in at events
 1. On the day (from 3 hours before the start), the club opens the event → **Open check-in** → **Start check-in** and shows the QR code on a projector or phone.

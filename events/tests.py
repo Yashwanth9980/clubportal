@@ -675,6 +675,39 @@ class PrintedReportTests(TestCase):
         first.refresh_from_db()
         self.assertEqual(first.reference, refs[0])
 
+    def test_club_can_choose_the_number(self):
+        self.client.force_login(self.pres)
+        start = timezone.now() - timedelta(days=1)
+        event = Event.objects.create(club=self.club, title="E", description="d", status="approved", start=start, end=start + timedelta(hours=2))
+        url = reverse("report_edit", args=[event.pk])
+        data = {"held_on": timezone.localdate().isoformat(), "actual_participants": 5, "external_participants": 0, "summary": "s", "outcomes": "o",
+                "actual_expenditure": 0, **REPORT_EXTRA}
+
+        def send(number, **extra):
+            files = {} if EventReport.objects.filter(event=event).exists() else {
+                "attendance_file": SimpleUploadedFile("a.pdf", b"%PDF"), "photos": [jpeg("a.jpg"), jpeg("b.jpg"), jpeg("c.jpg")]}
+            resp = self.client.post(url, {**data, **files, "number": number, **extra})
+            return resp, EventReport.objects.filter(event=event).first()
+
+        year = event.academic_year.name
+        self.assertContains(self.client.get(url), f"Atria/DRONE/{year}/001")
+        self.assertIn("number", send("0")[0].context["form"].errors)
+        self.assertIn("number", send("abc")[0].context["form"].errors)
+        report = send("007")[1]
+        self.assertEqual((report.reference, report.reference_number), (None, 7))
+        self.assertEqual(self.submitted().reference_number, 1)  # others are numbered as usual meanwhile
+        self.assertIn("number", send("1")[0].context["form"].errors)
+        self.assertEqual(send("007", submit="1")[1].reference, f"Atria/DRONE/{year}/007")
+        self.assertEqual(self.submitted().reference_number, 8)
+
+        self.assertEqual(send("9")[1].reference_number, 7)  # locked while the office checks it
+        event.refresh_from_db()
+        workflow.perform(self.admin, event, "return_report", "fix")
+        self.assertIn("number", send("8")[0].context["form"].errors)
+        self.assertEqual(send("")[1].reference_number, 7)
+        self.assertEqual(send("12")[1].reference, f"Atria/DRONE/{year}/012")
+        self.assertTrue(ActivityLog.objects.filter(event=event, action="Changed reference").exists())
+
     def test_short_form_entered_later_numbers_waiting_reports(self):
         club = Club.objects.create(name="New")
         reports = [self.submitted(club), self.submitted(club)]

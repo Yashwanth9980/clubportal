@@ -15,6 +15,7 @@
     <h2>About the event</h2>
     <p class="muted">Title, date, venue, resource person and budget source are taken from your proposal.</p>
     <div class="form-grid">
+      {% with field=form.number %}{% include "events/_field.html" %}{% endwith %}
       {% with field=form.held_on %}{% include "events/_field.html" %}{% endwith %}
       {% with field=form.faculty_coordinator %}{% include "events/_field.html" %}{% endwith %}
       {% with field=form.actual_participants %}{% include "events/_field.html" %}{% endwith %}

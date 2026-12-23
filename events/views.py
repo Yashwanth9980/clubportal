@@ -265,6 +265,7 @@ def report_edit(request, pk):
     report = getattr(event, "report", None)
     initial = {} if report else {"held_on": timezone.localtime(event.start).date(), "actual_participants": event.expected_participants,
                                      "faculty_coordinator": _faculty_coordinator(event.club)}
+    old_reference = report.reference if report else None
     checked_in = attendance.counts(event)
     if checked_in["total"] and not report:
         initial.update(actual_participants=checked_in["total"], external_participants=checked_in["outside"])
@@ -293,6 +294,8 @@ def report_edit(request, pk):
             for f in new_photos:
                 ReportPhoto.objects.create(report=report, image=f)
             workflow.log_activity(event, request.user, "Saved report", f"{len(new_photos)} photo(s) added" if new_photos else "")
+            if old_reference and report.reference != old_reference:
+                workflow.log_activity(event, request.user, "Changed reference", f"{old_reference} → {report.reference}")
             if "submit" in request.POST:
                 try:
                     workflow.perform(request.user, event, "submit_report")
@@ -454,7 +457,7 @@ def annual_report(request):
     )
     return render(request, "events/annual_report.html", {
         "years": years, "year": year, "events": events.order_by("club__name", "start"),
-        "club_stats": _club_stats(year), "totals": totals, "generated": timezone.localtime(),
+        "club_stats": _club_stats(year), "totals": totals, "logo": ReportDesign.load().logo, "generated": timezone.localtime(),
     })
 
 
