@@ -1,0 +1,1 @@
+<div class="photos">{% for p in photos %}<figure><a href="{% url 'protected_file' p.image.name %}" target="_blank" rel="noopener"><img src="{% url 'protected_file' p.image.name %}" alt="Event photo {{ forloop.counter }}" loading="lazy"></a></figure>{% endfor %}</div>

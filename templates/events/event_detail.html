@@ -13,7 +13,7 @@
   </div>
 </div>
 
-{% if event.office_remarks and event.status in "changes_requested rejected report_returned cancelled" %}
+{% if can_see_private and event.office_remarks and event.status in "changes_requested rejected report_returned cancelled" %}
 <div class="alert {% if event.status == 'rejected' or event.status == 'cancelled' %}error{% else %}warning{% endif %}">
   <strong>Remarks from the {{ PORTAL.OFFICE_NAME }}:</strong><br>{{ event.office_remarks|linebreaksbr }}
 </div>
@@ -37,31 +37,32 @@
 <div class="grid grid-2">
   <div>
     <section class="card">
-      <h2>Proposal</h2>
+      <h2>{% if can_see_private %}Proposal{% else %}Event{% endif %}</h2>
       <dl class="kv">
         <dt>When</dt><dd>{{ event.start|date:"D, d M Y, h:i A" }} – {% if event.start|date:"Ymd" == event.end|date:"Ymd" %}{{ event.end|date:"h:i A" }}{% else %}{{ event.end|date:"D, d M Y, h:i A" }}{% endif %}</dd>
         <dt>Venue</dt><dd>{{ event.venue_label }}</dd>
+        {% if can_see_private %}
         <dt>Audience</dt><dd>{{ event.get_audience_display }}</dd>
         <dt>Expected participants</dt><dd>{{ event.expected_participants }}</dd>
         {% if event.resource_person %}<dt>Resource person</dt><dd>{{ event.resource_person }}</dd>{% endif %}
         <dt>Estimated budget</dt><dd>₹{{ event.estimated_budget|floatformat:"0g" }}{% if event.budget_source %} · {{ event.budget_source }}{% endif %}</dd>
         {% if event.requirements %}<dt>Requirements</dt><dd class="prose">{{ event.requirements }}</dd>{% endif %}
         {% if event.attachment and not report.files_archived_at %}<dt>Attachment</dt><dd><a href="{% url 'protected_file' event.attachment.name %}" target="_blank" rel="noopener">Open file</a></dd>{% endif %}
+        {% endif %}
         <dt>Description</dt><dd class="prose">{{ event.description }}</dd>
-        <dt>Submitted by</dt><dd>{% if event.created_by %}{{ event.created_by.get_full_name|default:event.created_by.username }}{% else %}—{% endif %}</dd>
+        {% if can_see_private %}<dt>Submitted by</dt><dd>{% if event.created_by %}{{ event.created_by.get_full_name|default:event.created_by.username }}{% else %}—{% endif %}</dd>
+        {% elif report and event.status == "closed" %}<dt>Participants</dt><dd>{{ report.actual_participants }}</dd>{% endif %}
       </dl>
     </section>
 
-    {% if report %}
+    {% if report and can_see_private %}
     <section class="card">
       <div class="card-head"><h2>Event report</h2>{% if report.verified_at %}<span class="badge done">Verified {{ report.verified_at|date:"d M Y" }}</span>{% elif report.submitted_at %}<span class="badge info">Submitted {{ report.submitted_at|date:"d M Y" }}</span>{% else %}<span class="badge neutral">Draft</span>{% endif %}</div>
-      {% if can_see_private %}
       <div class="btn-row" style="margin-bottom:1rem">
         <a class="btn" href="{% url 'report_pdf' event.pk %}?download">Download report (PDF)</a>
         <a class="btn secondary" href="{% url 'report_pdf' event.pk %}" target="_blank" rel="noopener">View or print</a>
       </div>
       {% if is_office and report.submitted_at and not report.reference %}<div class="alert warning">This report has no reference number yet, because the club has no short form. The admin can enter it in Admin → Clubs.</div>{% endif %}
-      {% endif %}
       <dl class="kv">
         {% if report.reference %}<dt>Reference</dt><dd>{{ report.reference }}</dd>{% endif %}
         <dt>Held on</dt><dd>{{ report.held_on|date:"d M Y" }}</dd>
@@ -75,7 +76,7 @@
         {% if report.feedback %}<dt>Feedback</dt><dd class="prose">{{ report.feedback }}</dd>{% endif %}
         {% if report.improvements %}<dt>Improvements</dt><dd class="prose">{{ report.improvements }}</dd>{% endif %}
         {% if report.files_archived_at %}<dt>Files</dt><dd>Archived on {{ report.files_archived_at|date:"d M Y" }}. Ask the {{ PORTAL.OFFICE_NAME }} for photos, attendance and bills.</dd>
-        {% elif can_see_private %}
+        {% else %}
         <dt>Attendance</dt><dd>{% if report.attendance_file %}<a href="{% url 'protected_file' report.attendance_file.name %}" target="_blank" rel="noopener">Open attendance sheet</a>{% else %}—{% endif %}</dd>
         <dt>Bills</dt><dd>{% if report.bills_file %}<a href="{% url 'protected_file' report.bills_file.name %}" target="_blank" rel="noopener">Open bills</a>{% else %}—{% endif %}</dd>
         {% endif %}
@@ -83,8 +84,13 @@
       </dl>
       {% if photos and not report.files_archived_at %}
       <h3 style="margin-top:1rem">Photos</h3>
-      <div class="photos">{% for p in photos %}<figure><a href="{% url 'protected_file' p.image.name %}" target="_blank" rel="noopener"><img src="{% url 'protected_file' p.image.name %}" alt="Event photo {{ forloop.counter }}" loading="lazy"></a></figure>{% endfor %}</div>
+      {% include "events/_photos.html" %}
       {% endif %}
+    </section>
+    {% elif photos and not report.files_archived_at %}
+    <section class="card">
+      <h2>Photos</h2>
+      {% include "events/_photos.html" %}
     </section>
     {% endif %}
   </div>
@@ -120,6 +126,7 @@
     </section>
     {% endif %}
 
+    {% if can_see_private %}
     <section class="card">
       <h2>History</h2>
       <ul class="timeline">
@@ -130,6 +137,7 @@
         {% endfor %}
       </ul>
     </section>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

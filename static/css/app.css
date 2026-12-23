@@ -122,6 +122,9 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .hero .anim { position: absolute; top: 1.5rem; right: 1.6rem; width: min(230px, 42%); margin: 0; }
 .club-grid .anim { width: 105px; margin: 0 0 1.1rem; }
 .with-anim { align-items: center; }
+.greeting { align-items: center; }
+.greeting .anim { width: 132px; margin: 0; }
+.greeting .anim + div { flex: 1; }
 .with-anim .anim { margin: 0; }
 .login .anim { position: absolute; right: 2.8rem; bottom: 2.8rem; width: min(32%, 300px); margin: 0; }
 
@@ -340,6 +343,8 @@ input[type=radio], input[type=checkbox] { accent-color: var(--ink); }
   .hero h2 { font-size: 1.35rem; }
   .hero .anim { top: 1rem; right: 1.1rem; width: 96px; }
   .with-anim { flex-wrap: nowrap; }
+  .greeting .anim { width: 92px; }
+  .greeting .anim + div { flex: 1 1 0; }
   .with-anim .anim { width: 104px; align-self: flex-start; }
   .login .anim { top: 1.2rem; right: 1.2rem; bottom: auto; width: min(84px, 22vw); }
   .login .side .plate img { max-width: min(230px, 45vw); }
