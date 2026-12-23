@@ -5,7 +5,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from .models import Club, Event, EventReport, Venue
-from .report_format import result_fields
+from .report_format import next_number, number_taken, reference_head, result_fields
 
 RULES = settings.PORTAL
 MAX_BYTES = settings.MAX_UPLOAD_MB * 1024 * 1024
@@ -89,8 +89,22 @@ class ReportForm(forms.ModelForm):
             "social_links": forms.Textarea(attrs={"rows": 2, "placeholder": "https://…"}),
         }
 
+    number = forms.IntegerField(
+        label="Reference number", required=False, min_value=1, max_value=99999,
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"}),
+    )
+
     def __init__(self, *args, event, **kwargs):
         super().__init__(*args, **kwargs)
+        self.event = event
+        self.head = reference_head(event, self.instance)
+        number = self.fields["number"]
+        if self.instance.reference_number:
+            number.initial = f"{self.instance.reference_number:03d}"
+        suggestion = f"{next_number(event, self.head):03d}"
+        number.widget.attrs["placeholder"] = suggestion
+        number.help_text = f"The last part of {self.head or 'the reference, after the club and year: …/'}{suggestion}. " + (
+            "Change it only if needed." if self.instance.reference else "Leave empty to get the next number automatically.")
         self.fields["faculty_coordinator"].required = self.fields["objectives"].required = True
         self.result_names = []
         for key, (label, help_text, required) in result_fields(event).items():
@@ -104,7 +118,18 @@ class ReportForm(forms.ModelForm):
     def result_boxes(self):
         return [self[name] for name in self.result_names]
 
+    def clean_number(self):
+        number = self.cleaned_data["number"]
+        if number and number_taken(self.event, number, self.head):
+            raise forms.ValidationError(f"Another report of your club already uses {number:03d} this year. Choose a different number.")
+        return number
+
     def save(self, commit=True):
+        number, report = self.cleaned_data["number"], self.instance
+        if not report.reference:
+            report.reference_number = number  # the reference itself is given on submission
+        elif number:  # a submitted report always keeps a number
+            report.reference_number, report.reference = number, f"{self.head}{number:03d}"
         self.instance.results = {name.removeprefix("result_"): self.cleaned_data[name].strip() for name in self.result_names}
         return super().save(commit)
 

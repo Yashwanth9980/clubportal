@@ -5,6 +5,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from django.conf import settings
+from django.db.models import Max, Q
 from django.template.defaultfilters import floatformat
 from django.utils import timezone
 
@@ -69,8 +70,35 @@ def results(report):
 
 
 # ------------------------------------------------------------------ reference number
+def reference_head(event, report=None):
+    """The fixed part, e.g. "Atria/DRONE/2026-27/", or None while the club has no short form.
+    A report that already has a reference keeps the part it was given."""
+    if report and report.reference:
+        return report.reference.rsplit("/", 1)[0] + "/"
+    if not event.club_id or not event.club.report_code or not event.academic_year_id:
+        return None
+    return f"{ReportDesign.load().reference_prefix}/{event.club.report_code}/{event.academic_year.name}/"
+
+
+def number_taken(event, number, head=None):
+    """Whether another report of this club and year has this number, or has asked for it in a draft."""
+    others = EventReport.objects.exclude(event_id=event.pk)
+    same_year = Q(event__club=event.club_id, event__academic_year=event.academic_year_id, reference_number=number)
+    return others.filter(same_year | Q(reference=f"{head}{number:03d}")).exists()
+
+
+def next_number(event, head=None):
+    """One more than the club's highest number this year."""
+    given = EventReport.objects.filter(event__club=event.club_id, event__academic_year=event.academic_year_id).exclude(reference=None)
+    number = (given.aggregate(last=Max("reference_number"))["last"] or 0) + 1
+    while number_taken(event, number, head):
+        number += 1
+    return number
+
+
 def assign_reference(report):
-    """Give the report its permanent number, e.g. Atria/DRONE/2026-27/001.
+    """Give the report its reference, e.g. Atria/DRONE/2026-27/001: the number the club
+    typed in the report, or else the next one.
 
     Needs the club's short form. Without it the report stays unnumbered until the
     admin enters one. Call inside a transaction.
@@ -78,18 +106,13 @@ def assign_reference(report):
     if report.reference:
         return
     event = report.event
-    club = Club.objects.select_for_update().get(pk=event.club_id)  # one number at a time per club
-    if not club.report_code or not event.academic_year_id:
+    event.club = Club.objects.select_for_update().get(pk=event.club_id)  # one number at a time per club
+    head = reference_head(event)
+    if not head:
         return
-    head = f"{ReportDesign.load().reference_prefix}/{club.report_code}/{event.academic_year.name}/"
-    last = (
-        EventReport.objects.filter(event__club=club, event__academic_year=event.academic_year_id)
-        .exclude(reference=None).order_by("-reference_number").values_list("reference_number", flat=True).first()
-    )
-    number = (last or 0) + 1
-    while EventReport.objects.filter(reference=f"{head}{number:03d}").exists():
-        number += 1
-    report.reference, report.reference_number = f"{head}{number:03d}", number
+    if not report.reference_number or number_taken(event, report.reference_number, head):
+        report.reference_number = next_number(event, head)
+    report.reference = f"{head}{report.reference_number:03d}"
     report.save(update_fields=["reference", "reference_number"])
 
 
@@ -178,7 +201,7 @@ def logo_flowables():
         return []
     data, w, h = picture
     scale = min(110 * mm / w, 26 * mm / h)
-    return [Image(data, w * scale, h * scale), Spacer(1, 4)]
+    return [Image(data, w * scale, h * scale, hAlign="LEFT"), Spacer(1, 4)]
 
 
 def numbered_canvas(footer, draft=False):
@@ -230,6 +253,8 @@ def build_pdf(report):
     event, club = report.event, report.event.club
     final = event.status == Event.Status.CLOSED
     reference = report.reference or "not yet assigned"
+    if not report.reference and report.reference_number and (head := reference_head(event)):
+        reference = f"{head}{report.reference_number:03d}"  # what the club typed, for the preview
     hexc = colors.HexColor
 
     base = base_style()
