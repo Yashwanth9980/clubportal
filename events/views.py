@@ -103,6 +103,9 @@ def dashboard(request):
             recent=club_events.order_by("-updated_at")[:6],
         )
     ctx["member_clubs"] = clubs_of(user)
+    if not sees_everything(user):  # a club always sees its own animation: on the event tile, or beside the greeting
+        ctx["own_club"] = managed.first() or ctx["member_clubs"].first()
+    ctx["tile_club"] = ctx["next_event"].club if ctx["next_event"] else ctx.get("own_club")
     return render(request, "events/dashboard.html", ctx)
 
 
@@ -118,7 +121,10 @@ def event_list(request):
     if form.is_valid():
         d = form.cleaned_data
         if d.get("q"):
-            qs = qs.filter(Q(title__icontains=d["q"]) | Q(resource_person__icontains=d["q"]) | Q(description__icontains=d["q"]))
+            person = Q(resource_person__icontains=d["q"])
+            if not sees_everything(user):  # other clubs do not see it, so they cannot search for it either
+                person &= Q(club__in=clubs_of(user))
+            qs = qs.filter(Q(title__icontains=d["q"]) | Q(description__icontains=d["q"]) | person)
         if d.get("club"):
             qs = qs.filter(club=d["club"])
         if d.get("year"):
@@ -232,7 +238,7 @@ def event_detail(request, pk):
         "can_edit_report": workflow.can_edit_report(user, event),
         "can_see_private": _can_see_private(user, event),
         "results": report_format.results(report) if report else [],
-        "activity": event.activity.select_related("actor"),
+        "activity": event.activity.select_related("actor"),  # shown with can_see_private, like the report and the money
         "comment_form": CommentForm(),
         "is_office": office,
     }
@@ -501,7 +507,7 @@ def protected_file(request, path):
     user = request.user
     owner, private = None, False
     if (e := Event.objects.filter(attachment=path).first()):
-        owner = e
+        owner, private = e, True
     elif (r := EventReport.objects.filter(Q(attendance_file=path) | Q(bills_file=path)).select_related("event").first()):
         owner, private = r.event, True
     elif (p := ReportPhoto.objects.filter(image=path).select_related("report__event").first()):

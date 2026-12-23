@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Home · {{ PORTAL.SITE_NAME }}{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head greeting">
+  {% if own_club and own_club != tile_club %}<canvas class="anim" data-anim="{{ own_club.animation_name }}" width="21" height="17" aria-hidden="true"></canvas>{% endif %}
   <div>
     <h1 class="hello">Hello, {{ user.first_name|default:user.username }}.</h1>
     <span class="muted">{% if year %}Academic year {{ year }}{% endif %}{% if is_office %} · {{ PORTAL.OFFICE_NAME }}{% elif is_viewer %} · View-only access{% endif %}</span>
@@ -17,8 +18,8 @@
 
 <div class="bento">
   <section class="card hero dark">
+    {% if tile_club %}<canvas class="anim" data-anim="{{ tile_club.animation_name }}" width="21" height="17" aria-hidden="true"></canvas>{% endif %}
     {% if next_event %}
-    <canvas class="anim" data-anim="{{ next_event.club.animation_name }}" width="21" height="17" aria-hidden="true"></canvas>
     <span class="muted">{% if next_event.start <= now %}Happening now{% elif next_is_ours %}Your next event{% else %}Next event{% endif %}</span>
     <div class="date"><div class="dot day">{{ next_event.start|date:"d" }}</div><div class="dot month">{{ next_event.start|date:"F" }}</div></div>
     <div class="foot"><div><h2>{{ next_event.title }}</h2><p class="muted">{{ next_event.start|date:"h:i A" }}, {{ next_event.venue_label }}{% if not next_is_ours %} · {{ next_event.club.display_name }}{% endif %}</p></div><a class="btn" href="{{ next_event.get_absolute_url }}">Open</a></div>

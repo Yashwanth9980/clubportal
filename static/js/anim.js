@@ -1,5 +1,5 @@
 /* Small dot animations. <canvas class="anim" data-anim="drone"> plays once and then rests.
-   Several names ("drone tick") are shown one after another. data-play="hover" waits for the mouse.
+   Pointing at it or tapping it plays it again. Several names ("drone tick") are shown one after another. data-play="hover" waits for the mouse.
    Nothing runs while a picture is off screen or resting, or if the device asks for less motion. */
 (function () {
   "use strict";
@@ -163,9 +163,10 @@
     var sized = new ResizeObserver(function (list) { list.forEach(function (e) { players.get(e.target).size(); }); });
     all.forEach(function (c) {
       if (c.dataset.play === "hover" && !mouse) delete c.dataset.play;
-      var p = new Player(c), box = c.closest("a");
+      var p = new Player(c), box = c.closest("a") || c;
       players.set(c, p); seen.observe(c); sized.observe(c);
-      if (box) { box.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") p.replay(); }); box.addEventListener("focus", p.replay); }
+      box.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") p.replay(); });
+      if (box === c) c.addEventListener("click", p.replay); else box.addEventListener("focus", p.replay);
     });
   }
   // after everything else on the page has loaded

@@ -1049,3 +1049,52 @@ class DesignTests(ReportTestCase):
         ctx = self.client.get(reverse("dashboard")).context
         self.assertEqual((ctx["next_event"], ctx["next_is_ours"]), (ours, True))
         self.assertEqual(ctx["club_totals"], {"events": 2, "participants": 0})
+
+    def test_club_sees_its_own_animation_on_home(self):
+        def home():
+            return self.client.get(reverse("dashboard")).content.decode()
+
+        self.client.force_login(self.pres)
+        self.assertEqual(home().count('data-anim="drone"'), 1)  # nothing planned
+        start = timezone.now() + timedelta(days=2)
+        Event.objects.create(club=Club.objects.create(name="Robo"), title="E", description="d", status="approved", start=start, end=start + timedelta(hours=1))
+        self.assertEqual((home().count('data-anim="drone"'), home().count('data-anim="robot"')), (1, 1))  # another club is next
+        Event.objects.create(club=self.club, title="F", description="d", status="approved", start=start, end=start + timedelta(hours=1))
+        self.assertEqual((home().count('data-anim="drone"'), home().count('data-anim="robot"')), (1, 0))
+        self.client.force_login(self.admin)
+        self.assertEqual(home().count("data-anim"), 1)
+
+
+class OtherClubTests(ReportTestCase):
+    def test_what_other_clubs_see(self):
+        r = self.submitted(estimated_budget=77777, resource_person="Speaker-X", requirements="Need-X", created_by=self.pres)
+        e = r.event
+        EventReport.objects.filter(pk=r.pk).update(actual_expenditure=66666, summary="Summary-X", actual_participants=4321)
+        Event.objects.filter(pk=e.pk).update(office_remarks="Remark-X", attachment="x/plan.pdf")
+        ActivityLog.objects.create(event=e, action="x", comment="Comment-X", from_status="approved", to_status="approved")
+        member, viewer = (get_user_model().objects.create_user(n) for n in ("member", "viewer"))
+        Membership.objects.create(user=member, club=self.club, role="member")
+        viewer.groups.add(Group.objects.get(name=Roles.VIEWER))
+        Membership.objects.create(user=self.outsider, club=Club.objects.create(name="Robo"), role="president")
+        private = ["77,777", "66,666", "Summary-X", "Remark-X", "Comment-X", "Speaker-X", "Need-X", "plan.pdf", "History", "Submitted by"]
+        photo = r.photos.first().image.name
+        for status in Event.PUBLIC_STATUSES:
+            Event.objects.filter(pk=e.pk).update(status=status)
+            self.client.force_login(self.outsider)
+            page = self.client.get(e.get_absolute_url()).content.decode()
+            self.assertEqual([t for t in private if t in page], [], status)
+            self.assertIn(photo, page)
+            self.assertEqual("4321" in page, status == "closed", status)
+            for user in (self.pres, member, viewer, self.admin):
+                self.client.force_login(user)
+                page = self.client.get(e.get_absolute_url()).content.decode()
+                missing = [t for t in private if t not in page and not (t == "Remark-X" and status != "report_returned")]
+                self.assertEqual(missing, [], (status, user))
+                self.assertIn(photo, page)
+
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get(reverse("protected_file", args=["x/plan.pdf"])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("protected_file", args=[photo])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("event_list"), {"q": "Speaker-X"}).context["page"].paginator.count, 0)
+        self.client.force_login(member)
+        self.assertEqual(self.client.get(reverse("event_list"), {"q": "Speaker-X"}).context["page"].paginator.count, 1)
