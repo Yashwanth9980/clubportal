@@ -55,8 +55,8 @@ class MembershipInline(CurrentYearDefault, admin.TabularInline):
 
 @admin.register(Club)
 class ClubAdmin(admin.ModelAdmin):
-    list_display = ("name", "short_name", "report_code", "category", "is_active")
-    list_editable = ("report_code",)
+    list_display = ("name", "short_name", "report_code", "animation", "category", "is_active")
+    list_editable = ("report_code", "animation")
     list_filter = ("category", "is_active")
     search_fields = ("name", "short_name")
     filter_horizontal = ("faculty_coordinators",)

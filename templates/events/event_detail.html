@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <div class="btn-row" style="gap:.9rem;margin-bottom:.7rem"><span class="chip">{{ event.club.name }}</span>{% with e=event %}{% include "events/_status.html" %}{% endwith %}</div>
+    <div style="display:flex;align-items:center;gap:.9rem;margin-bottom:.7rem"><canvas class="anim small" data-anim="{{ event.club.animation_name }}" width="21" height="17" aria-hidden="true"></canvas><div class="btn-row" style="gap:.9rem"><span class="chip">{{ event.club.name }}</span>{% with e=event %}{% include "events/_status.html" %}{% endwith %}</div></div>
     <h1>{{ event.title }}</h1>
     <span class="muted">{{ event.get_event_type_display }} · {{ event.start|date:"l, d F Y" }}</span>
   </div>

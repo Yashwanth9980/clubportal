@@ -5,6 +5,7 @@
 <div class="club-grid">
   {% for c in clubs %}
   <a class="card" href="{{ c.get_absolute_url }}">
+    <canvas class="anim" data-anim="{{ c.animation_name }}" data-play="hover" width="21" height="17" aria-hidden="true"></canvas>
     <div class="dot" aria-hidden="true">{{ c.report_code|default:c.display_name|truncatechars:9 }}</div>
     <h2>{{ c.name }}</h2><span class="muted">{{ c.get_category_display }}</span>
     <dl><dt>Proposed</dt><dd>{{ c.n_proposed }}</dd><dt>Approved</dt><dd>{{ c.n_approved }}</dd><dt>Completed</dt><dd>{{ c.n_closed }}</dd><dt>Participants</dt><dd>{{ c.n_participants|default:"0" }}</dd></dl>

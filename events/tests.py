@@ -1014,7 +1014,25 @@ class DesignTests(ReportTestCase):
         self.assertContains(self.client.get(reverse("login")), url)
         resp = self.client.get(url)
         self.assertEqual(resp["Content-Type"], "image/png")
-        self.assertTrue(resp.content.startswith(b"\x89PNG"))
+        self.assertTrue(b"".join(resp.streaming_content).startswith(b"\x89PNG"))
+        with mock.patch("events.report_format.read_picture") as shrink:  # made small only once
+            self.assertEqual(self.client.get(url).status_code, 200)
+        shrink.assert_not_called()
+
+    def test_club_animations(self):
+        for name, expected in {
+            "Drone – Acharya": "drone", "Robotics Club": "robot", "AI Club": "ai", "Coding Club": "code", "Cyber Security Club": "lock", "IoT Club": "iot",
+            "Green Innovators Club": "plant", "Drama and Arts Club": "mask", "Chess Club": "dots", "Mountain Trail Club": "dots",
+        }.items():
+            self.assertEqual(Club(name=name).animation_name, expected, name)
+        self.assertEqual(Club(name="Drone Club", animation="robot").animation_name, "robot")
+        script = (settings.BASE_DIR / "static/js/anim.js").read_text()
+        for name, _ in Club.ANIMATION_CHOICES:
+            self.assertRegex(script, rf"(?m)^    {name}: \[")
+        event = self.submitted().event
+        self.client.force_login(self.pres)
+        for url in (reverse("club_list"), self.club.get_absolute_url(), event.get_absolute_url()):
+            self.assertContains(self.client.get(url), 'data-anim="drone"')
 
     def test_home_shows_the_clubs_own_next_event_first(self):
         def event(club, days, title):

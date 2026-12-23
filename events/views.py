@@ -2,12 +2,13 @@ import calendar
 import csv
 import mimetypes
 from datetime import date, timedelta
-from pathlib import Path
+from pathlib import Path, PurePath
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.files.base import ContentFile
 from django.core.paginator import Paginator
 from django.db.models import Count, Q, Sum
 from django.http import FileResponse, Http404, HttpResponse
@@ -526,9 +527,14 @@ def protected_file(request, path):
 def brand_logo(request):
     """The college logo, small. Public, because the login and check-in pages show it."""
     logo = ReportDesign.load().logo
-    if not logo or not (picture := report_format.read_picture(logo, 600, keep_png=True)):
+    if not logo:
         raise Http404
-    return HttpResponse(picture[0].getvalue(), content_type="image/png")
+    small = f"branding/small/{PurePath(logo.name).name}.png"  # made once for each uploaded logo
+    if not logo.storage.exists(small):
+        if not (picture := report_format.read_picture(logo, 600, keep_png=True)):
+            raise Http404
+        small = logo.storage.save(small, ContentFile(picture[0].getvalue()))
+    return FileResponse(logo.storage.open(small), content_type="image/png")
 
 
 # ===================================================================== installable app (PWA)

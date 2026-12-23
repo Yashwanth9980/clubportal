@@ -2,6 +2,7 @@ import os
 import re
 import uuid
 from datetime import date, timedelta
+from fnmatch import fnmatchcase
 from io import BytesIO
 
 from django.conf import settings
@@ -116,6 +117,15 @@ class Venue(models.Model):
 
 class Club(models.Model):
     CATEGORY_CHOICES = [("technical", "Technical"), ("non_technical", "Non-technical")]
+    # drawn in static/js/anim.js
+    ANIMATION_CHOICES = [
+        ("drone", "Drone"), ("robot", "Robot"), ("ai", "AI network"), ("code", "Code"), ("lock", "Lock"),
+        ("iot", "Signal waves"), ("plant", "Plant"), ("mask", "Theatre mask"), ("dots", "Dot pattern"),
+    ]
+    ANIMATION_WORDS = {  # words in a club's name; a * matches any ending
+        "drone": "drone* uav* aero*", "robot": "robo*", "lock": "cyber* security hack*", "ai": "ai ml aiml artificial",
+        "iot": "iot", "code": "code* coding program*", "plant": "green* eco nature environment*", "mask": "drama* theatre* art arts",
+    }
 
     name = models.CharField(max_length=150, unique=True)
     short_name = models.CharField(max_length=40, blank=True)
@@ -125,6 +135,10 @@ class Club(models.Model):
         help_text="Used in the reference number of event reports, for example DRONE in Atria/DRONE/2026-27/001.",
     )
     category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="technical")
+    animation = models.CharField(
+        max_length=10, choices=ANIMATION_CHOICES, blank=True,
+        help_text="The small moving picture on the club's pages. Leave empty to choose it from the club's name.",
+    )
     description = models.TextField(blank=True)
     email = models.EmailField(blank=True, help_text="Club's shared email (optional)")
     faculty_coordinators = models.ManyToManyField(
@@ -148,6 +162,16 @@ class Club(models.Model):
     @property
     def display_name(self):
         return self.short_name or self.name
+
+    @property
+    def animation_name(self):
+        if self.animation:
+            return self.animation
+        words = re.findall(r"[a-z]+", f"{self.name} {self.short_name}".lower())
+        for name, patterns in self.ANIMATION_WORDS.items():
+            if any(fnmatchcase(word, pattern) for word in words for pattern in patterns.split()):
+                return name
+        return "dots"
 
     def office_bearers(self):
         return self.memberships.in_force().filter(role__in=Membership.BEARER_ROLES).select_related("user")

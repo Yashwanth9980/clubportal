@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ club.name }} · {{ PORTAL.SITE_NAME }}{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head with-anim">
   <div><span class="chip">{{ club.get_category_display }}</span><h1 style="margin-top:.3rem">{{ club.name }}</h1>{% if club.description %}<span class="muted">{{ club.description }}</span>{% endif %}</div>
+  <canvas class="anim" data-anim="{{ club.animation_name }}" width="21" height="17" aria-hidden="true"></canvas>
 </div>
 {% if overdue %}<div class="alert error"><strong>Overdue report{{ overdue|pluralize }}:</strong> {% for e in overdue %}<a href="{{ e.get_absolute_url }}">{{ e.title }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
 <div class="grid grid-2">
