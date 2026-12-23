@@ -1,10 +1,12 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zipfile
 from datetime import date, datetime, timedelta
 from io import BytesIO, StringIO
 from unittest import mock
@@ -13,13 +15,14 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core import mail
+from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import analytics, attendance, report_format, workflow
+from . import analytics, archive, attendance, report_format, workflow
 from .forms import ReportForm
 from .models import (
     AcademicYear, ActivityLog, Attendee, Club, Event, EventReport, LoginFailure, Membership, ReportDesign, ReportPhoto, Roles,
@@ -636,7 +639,7 @@ class CheckInTests(TestCase):
 
 
 @override_settings(MEDIA_ROOT=TMP_MEDIA)
-class PrintedReportTests(TestCase):
+class ReportTestCase(TestCase):
     def setUp(self):
         call_command("setup_portal", stdout=StringIO())
         U = get_user_model()
@@ -658,6 +661,8 @@ class PrintedReportTests(TestCase):
         r.refresh_from_db()
         return r
 
+
+class PrintedReportTests(ReportTestCase):
     def test_reference_numbers(self):
         AcademicYear.objects.all().delete()
         for y in (2025, 2026):
@@ -894,3 +899,87 @@ class AnalyticsTests(TestCase):
         for text in ("New proposal", "Edit proposal", "Start check-in", "Cancel event"):
             self.assertNotContains(page, text)
         self.assertContains(page, "(view only)")
+
+
+class ArchiveTests(ReportTestCase):
+    def closed(self, **kwargs):
+        report = self.submitted(**kwargs)
+        workflow.perform(self.admin, report.event, "accept_report")
+        report.refresh_from_db()
+        return report
+
+    def download(self, **params):
+        resp = self.client.get(reverse("archive"), {"download": "", **params})
+        return zipfile.ZipFile(BytesIO(b"".join(resp.streaming_content)))
+
+    def code(self, z):
+        return re.search(r"Archive code: (\w+)", z.read(archive.CODE_FILE).decode("utf-8-sig"))[1]
+
+    def on_disk(self, report):
+        return [default_storage.exists(n) for n in archive.file_names(report)]
+
+    def test_archive_removes_only_files(self):
+        done, open_report = self.closed(), self.submitted()
+        year = done.event.academic_year
+        figures = analytics.as_csv(analytics.build("management", year))
+        self.client.force_login(self.admin)
+        z = self.download(year=year.pk)
+        self.assertIsNone(z.testzip())
+        names = archive.file_names(done)
+        self.assertEqual(len(names), 4)
+        for name in names:
+            with default_storage.open(name) as f:
+                self.assertEqual(z.read(name), f.read())
+        self.assertEqual(len(z.namelist()), 6)  # and the printed report and the code
+        self.assertEqual(z.namelist()[-1], archive.CODE_FILE)
+
+        url, data = reverse("archive"), {"year": year.pk, "club": ""}
+        self.assertNotContains(self.client.get(url), self.code(z))
+        self.client.post(url, {**data, "code": "00000000"})
+        self.client.post(url, {**data, "code": ""})
+        self.assertTrue(all(self.on_disk(done)))
+
+        later = self.closed()  # not in the ZIP that was downloaded
+        self.client.post(url, {**data, "code": self.code(z)})
+        self.assertTrue(all(self.on_disk(done) + self.on_disk(later)))
+
+        figures = analytics.as_csv(analytics.build("management", year))
+        self.client.post(url, {**data, "code": f" {self.code(self.download(year=year.pk)).lower()} "})
+        self.assertFalse(any(self.on_disk(done) + self.on_disk(later)))
+        self.assertTrue(all(self.on_disk(open_report)))
+        self.assertEqual(analytics.as_csv(analytics.build("management", year)), figures)
+        page = self.client.get(done.event.get_absolute_url())
+        self.assertContains(page, "Archived on")
+        self.assertNotContains(page, names[0])
+        self.assertTrue(self.client.get(reverse("report_pdf", args=[done.event.pk])).content.startswith(b"%PDF"))
+        self.assertContains(self.client.get(url), "no files to archive")
+
+    def test_one_club_and_missing_file(self):
+        first, other = self.closed(), self.closed(club=Club.objects.create(name="Robo", report_code="ROBO"))
+        default_storage.delete(first.attendance_file.name)
+        self.client.force_login(self.admin)
+        params = {"year": first.event.academic_year_id, "club": first.event.club_id}
+        z = self.download(**params)
+        self.assertIn(first.attendance_file.name, z.read(archive.CODE_FILE).decode())
+        self.client.post(reverse("archive"), {**params, "code": self.code(z)})
+        self.assertFalse(any(self.on_disk(first)))
+        self.assertTrue(all(self.on_disk(other)))
+
+    def test_only_the_office_may_archive(self):
+        report = self.closed()
+        viewer = get_user_model().objects.create_user("boss")
+        viewer.groups.add(Group.objects.get(name=Roles.VIEWER))
+        code = archive.archive_code([report])
+        for user in (self.pres, self.outsider, viewer):
+            self.client.force_login(user)
+            for resp in (self.client.get(reverse("archive")), self.client.get(reverse("archive") + "?download"),
+                         self.client.post(reverse("archive"), {"year": report.event.academic_year_id, "code": code})):
+                self.assertEqual(resp.status_code, 403)
+        self.assertTrue(all(self.on_disk(report)))
+
+    def test_submitted_reports_cannot_be_deleted_in_admin(self):
+        report = self.closed()
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(reverse("admin:events_eventreport_delete", args=[report.pk]), {"post": "yes"}).status_code, 403)
+        self.client.post(reverse("admin:events_eventreport_changelist"), {"action": "delete_selected", "_selected_action": report.pk, "post": "yes"})
+        self.assertTrue(EventReport.objects.filter(pk=report.pk).exists())

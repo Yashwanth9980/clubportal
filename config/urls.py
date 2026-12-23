@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from events import checkin, views
+from events import archive, checkin, views
 from events.login import LoginForm
 from events.passwords import ChangePasswordView
 
@@ -30,6 +30,7 @@ urlpatterns = [
     path("clubs/", views.club_list, name="club_list"),
     path("clubs/<int:pk>/", views.club_detail, name="club_detail"),
     path("annual-report/", views.annual_report, name="annual_report"),
+    path("archive/", archive.archive_page, name="archive"),
     path("analytics/", views.analytics_page, name="analytics"),
     path("files/<path:path>", views.protected_file, name="protected_file"),
     path("people/", views.people, name="people"),

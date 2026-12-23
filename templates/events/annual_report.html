@@ -7,6 +7,7 @@
     <select name="year" onchange="this.form.submit()">{% for y in years %}<option value="{{ y.pk }}"{% if y == year %} selected{% endif %}>{{ y.name }}</option>{% endfor %}</select>
     <button type="button" class="btn" onclick="window.print()">Print / Save PDF</button>
     <a class="btn secondary" href="{% url 'event_list' %}?export=csv{% if year %}&year={{ year.pk }}{% endif %}">Download CSV</a>
+    {% if is_office %}<a class="btn secondary" href="{% url 'archive' %}">Archive old files</a>{% endif %}
   </form>
 </div>
 <div class="card">

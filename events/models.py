@@ -465,6 +465,7 @@ class EventReport(models.Model):
     submitted_at = models.DateTimeField(null=True, blank=True)
     verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     verified_at = models.DateTimeField(null=True, blank=True)
+    files_archived_at = models.DateTimeField("files archived", null=True, blank=True, editable=False)  # see archive.py
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
