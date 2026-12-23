@@ -123,10 +123,14 @@ class PhotoInline(admin.TabularInline):
 
 @admin.register(EventReport)
 class EventReportAdmin(admin.ModelAdmin):
-    readonly_fields = ("reference",)
+    readonly_fields = ("reference", "files_archived_at")
     list_display = ("event", "reference", "held_on", "actual_participants", "submitted_at", "verified_at")
     search_fields = ("event__title", "reference")
     inlines = [PhotoInline]
+
+    def has_delete_permission(self, request, obj=None):
+        # The analytics are made from these. To free space, archive the files instead.
+        return obj is not None and not obj.submitted_at and super().has_delete_permission(request, obj)
 
 
 @admin.register(ActivityLog)

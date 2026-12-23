@@ -457,7 +457,7 @@ def annual_report(request):
     )
     return render(request, "events/annual_report.html", {
         "years": years, "year": year, "events": events.order_by("club__name", "start"),
-        "club_stats": _club_stats(year), "totals": totals, "logo": ReportDesign.load().logo, "generated": timezone.localtime(),
+        "club_stats": _club_stats(year), "totals": totals, "logo": ReportDesign.load().logo, "is_office": is_office(request.user), "generated": timezone.localtime(),
     })
 
 

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Archive old files{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Archive old files</h1><span class="muted">Uploaded files use {{ used|filesizeformat }} in the portal.</span></div>
+  <a class="btn secondary" href="{% url 'annual_report' %}">Back to reports</a>
+</div>
+<div class="alert info">This saves photos, attendance sheets and bills in one ZIP, then removes them from the portal to free space. <strong>The reports and analytics stay.</strong> Printed reports will still have all their text, but no photos.</div>
+{% if not reports %}
+<div class="card"><p>There are no files to archive{% if year %} for this choice{% endif %}. Files can be archived after the report is accepted.</p></div>
+{% else %}
+<section class="card">
+  <h2>1. Choose what to archive</h2>
+  <form method="get" class="btn-row picks">
+    <select name="year" aria-label="Academic year" onchange="this.form.club.value='';this.form.submit()">{% for y in years %}<option value="{{ y.pk }}"{% if y == year %} selected{% endif %}>{{ y.name }}</option>{% endfor %}</select>
+    <select name="club" aria-label="Club" onchange="this.form.submit()"><option value="">All clubs</option>{% for c in clubs %}<option value="{{ c.pk }}"{% if c == club %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+    <noscript><button class="btn secondary">Show</button></noscript>
+  </form>
+  <p style="margin-top:.8rem"><strong>{{ reports|length }} event{{ reports|length|pluralize }}</strong> with an accepted report, {{ size|filesizeformat }}.</p>
+</section>
+<section class="card">
+  <h2>2. Download the ZIP</h2>
+  <p>It has the printed report and all files of each event. Keep it on a college computer and in Google Drive. If the download is slow or stops, choose one club at a time.</p>
+  <a class="btn" href="{{ here }}&amp;download">Download ZIP</a>
+</section>
+<section class="card">
+  <h2>3. Remove the files from the portal</h2>
+  <p>Open the ZIP and find <strong>{{ code_file }}</strong>. Type the code from it here. This makes sure the ZIP is complete before anything is removed.</p>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="year" value="{{ year.pk }}"><input type="hidden" name="club" value="{{ club.pk|default:'' }}">
+    <div class="field"><label for="code">Archive code</label><input id="code" name="code" type="text" required autocomplete="off" autocapitalize="characters" maxlength="20" style="max-width:16rem"></div>
+    <button class="btn bad" style="margin-top:.8rem" onclick="return confirm('Remove the files of {{ reports|length }} event(s) from the portal? This cannot be undone here.')">Remove files</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

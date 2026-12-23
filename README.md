@@ -235,6 +235,14 @@ Clubs fill in the report as usual; the *Results* questions depend on the type of
 
 The reference, for example `Atria/DRONE/2026-27/001`, is given when the club first submits the report. The year is the academic year of the event, and each club starts at 001 every year. The club can type a different last number in the report form, before submitting or when the report is sent back; two reports of a club cannot have the same number in a year. Later automatic numbers continue after the highest one. A report submitted before its club had a short form is numbered when the short form is entered.
 
+### When storage is nearly full
+Never delete reports to free space: their numbers would leave the analytics, and the files would stay on the disk. (Admin no longer allows deleting a submitted report.) Archive the files instead: **Reports → Archive old files** (office only).
+1. Choose the academic year and, if it is large, one club. Only events with an accepted report are included.
+2. Download the ZIP. It has each printed report with its photos, attendance sheet, bills and attachment. Keep it in two safe places; it contains private files.
+3. Type the code from `ARCHIVE CODE.txt` in the ZIP. The portal then removes only those files. The text of the reports and the analytics stay.
+
+To put files back, copy the folders from the ZIP into `data/media`, then clear the archive date: `python manage.py shell -c "from events.models import EventReport; EventReport.objects.filter(event_id=12).update(files_archived_at=None)"`.
+
 ### QR check-in at events
 1. On the day (from 3 hours before the start), the club opens the event → **Open check-in** → **Start check-in** and shows the QR code on a projector or phone.
 2. Participants scan it and fill in a short form. They need no account. Visitors from other colleges can check in when the proposal's audience is *Open to outside participants*; anyone else can be added by hand.
