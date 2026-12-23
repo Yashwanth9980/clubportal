@@ -9,6 +9,7 @@ import time
 import zipfile
 from datetime import date, datetime, timedelta
 from io import BytesIO, StringIO
+from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
@@ -17,7 +18,7 @@ from django.contrib.auth.models import Group
 from django.core import mail
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -1230,3 +1231,49 @@ class StudentPageTests(ReportTestCase):
         self.assertEqual(self.client.get(reverse("public_poster", args=[e.pk, "full"])).status_code, 404)
         self.assertNotContains(self.client.get(reverse("public_event", args=[e.pk])), "poster-full")
         self.assertEqual(self.client.get(e.get_absolute_url()).status_code, 200)
+
+
+class SampleDataTests(ReportTestCase):
+    def run_it(self, action):
+        out = StringIO()
+        call_command("sample_data", action, stdout=out)
+        return out.getvalue()
+
+    def test_add_and_remove_leave_everything_else_alone(self):
+        own_event = self.submitted().event
+        own_club = Club.objects.create(name="Code Club", report_code="AI")  # same name as one sample club, short form of another
+        models = [Club, Event, EventReport, ReportPhoto, Membership, get_user_model(), ActivityLog, Attendee, Venue, AcademicYear]
+        before = [set(m.objects.values_list("pk", flat=True)) for m in models]
+        folder = Path(settings.MEDIA_ROOT)
+        files = {f for f in folder.rglob("*") if f.is_file()}
+
+        text = self.run_it("add")
+        password = re.search(r"all of them: (\S+)", text)[1]
+        self.assertEqual(Event.objects.count(), 31)
+        self.assertEqual(Club.objects.filter(name="Code Club").count(), 1)
+        self.assertGreater(len({f for f in folder.rglob("*") if f.is_file()} - files), 100)
+        with self.assertRaises(CommandError):
+            self.run_it("add")
+        users = get_user_model().objects.filter(username__startswith="demo_")
+        self.assertFalse([u for u in users if u.groups.filter(name=Roles.OFFICE).exists() or u.is_superuser or u.is_staff])
+        self.assertFalse(self.client.login(username="demo_office", password=password))
+        self.assertFalse(self.client.login(username="demo_ai", password="demo12345"))
+        for name in ("demo_management", "demo_ai"):
+            self.assertTrue(self.client.login(username=name, password=password))
+            for page in ("dashboard", "event_list", "analytics", "whats_on"):
+                self.assertEqual(self.client.get(reverse(page)).status_code, 200)
+        report = EventReport.objects.get(event__title="Inter-college Coding Sprint")
+        self.assertEqual(self.client.get(reverse("report_pdf", args=[EventReport.objects.get(event__title="AI in Healthcare").event_id])).status_code, 200)
+        self.assertEqual(report.event.club, own_club)
+
+        self.assertIn("30 events and 5 clubs", self.run_it("remove"))
+        self.assertEqual([set(m.objects.values_list("pk", flat=True)) for m in models], before)
+        self.assertEqual({f for f in folder.rglob("*") if f.is_file()}, files)
+        self.assertTrue(Event.objects.filter(pk=own_event.pk).exists())
+
+    def test_a_sample_club_with_real_people_stays(self):
+        self.run_it("add")
+        club = Club.objects.get(name="AI Club")
+        Membership.objects.create(user=self.outsider, club=club, role="president")
+        self.assertIn("Kept, because", self.run_it("remove"))
+        self.assertTrue(Membership.objects.filter(user=self.outsider, club=club).exists())
